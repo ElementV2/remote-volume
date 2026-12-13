@@ -17,7 +17,7 @@ Réécriture native en Rust de [Remote Volume](https://github.com/ultimategmbh/r
 2. Au premier lancement, Remote Volume propose d'**autoriser le pare-feu Windows** : répondez « Oui » puis confirmez la demande de Windows. La règle n'admet que le réseau local, sur le port et le `.exe` de l'appli (tous types de réseau, car un réseau de régie est souvent classé « Public »). Inutile si Companion tourne sur le même PC ; sinon, le panneau de l'appli permet de le faire plus tard.
 3. Dans Companion, ajouter une connexion **Remote Volume** avec l'adresse IP du PC et le port 2501. L'adresse exacte est affichée dans le panneau de l'appli (« Copier »). Le port se change dans `config.json`.
 
-Windows 10 ou 11 (x64). La fenêtre utilise WebView2, déjà présent sur Windows 11.
+Windows 10 ou 11 (x64). Le panneau utilise WebView2, déjà présent sur Windows 11.
 
 ## Utilisation
 
