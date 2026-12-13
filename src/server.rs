@@ -1,0 +1,355 @@
+// The audio worker thread (owns COM and the protocol state, runs requests one at a time)
+// and the WebSocket server (one async task per client).
+
+use crate::apps::Session;
+use crate::audio::{Audio, Master};
+use crate::config::Config;
+use crate::protocol::{Backend, Protocol, Refresh};
+use crate::{debug, error, info, warn};
+use futures_util::{SinkExt, StreamExt};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+use tokio::net::TcpListener;
+use tokio::sync::{broadcast, mpsc};
+use tokio_tungstenite::tungstenite::Message;
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+
+pub type Reply = mpsc::UnboundedSender<String>;
+
+pub enum Request {
+	Connect(String, Reply),
+	Message(String, Reply, String),
+}
+
+// Clients are pinged this often; one that hasn't answered by the next ping is dropped.
+const HEARTBEAT: Duration = Duration::from_secs(30);
+// The worker wakes at least this often; a longer gap in wall-clock time means the system slept.
+const TICK: Duration = Duration::from_secs(1);
+const WAKE_GAP: Duration = Duration::from_secs(10);
+// Right after a resume the audio devices may not be back yet, so the first reads can fail.
+const RECOVERY_ATTEMPTS: u32 = 5;
+const RECOVERY_RETRY: Duration = Duration::from_secs(2);
+
+/// Core Audio with one retry on a fresh device enumerator: the old one goes stale when the
+/// audio service restarts or devices are re-created (e.g. after sleep).
+struct Retrying(Audio);
+
+impl Retrying {
+	fn call<T>(&mut self, f: impl Fn(&mut Audio) -> windows::core::Result<T>) -> Result<T, String> {
+		match f(&mut self.0) {
+			Ok(v) => Ok(v),
+			Err(_) => {
+				self.0.reset().map_err(|e| e.message())?;
+				f(&mut self.0).map_err(|e| e.message())
+			}
+		}
+	}
+}
+
+impl Backend for Retrying {
+	fn reset(&mut self) -> Result<(), String> {
+		self.0.reset().map_err(|e| e.message())
+	}
+	fn master(&mut self) -> Result<Master, String> {
+		self.call(|a| a.master())
+	}
+	fn set_volume(&mut self, value: u32) -> Result<(), String> {
+		self.call(|a| a.set_volume(value))
+	}
+	fn set_muted(&mut self, muted: bool) -> Result<(), String> {
+		self.call(|a| a.set_muted(muted))
+	}
+	fn sessions(&mut self) -> Result<Vec<Session>, String> {
+		self.call(|a| a.sessions())
+	}
+	fn set_sessions_volume(&mut self, pids: &[u32], value: u32) -> Result<usize, String> {
+		self.call(|a| a.set_sessions_volume(pids, value))
+	}
+	fn set_sessions_muted(&mut self, pids: &[u32], muted: bool) -> Result<usize, String> {
+		self.call(|a| a.set_sessions_muted(pids, muted))
+	}
+}
+
+struct Worker {
+	protocol: Protocol<Retrying>,
+	broadcast: broadcast::Sender<Arc<str>>,
+	/// A recurring failure (e.g. on every poll) is only logged when its message changes.
+	errors: HashMap<&'static str, String>,
+}
+
+impl Worker {
+	fn send_all(&self, message: String) {
+		debug!("-> all: {message}");
+		let _ = self.broadcast.send(message.into());
+	}
+
+	fn log_once(&mut self, source: &'static str, message: String) {
+		if self.errors.get(source) != Some(&message) {
+			error!("{source}: {message}");
+			self.errors.insert(source, message);
+		}
+	}
+
+	fn worked(&mut self, source: &'static str) {
+		if self.errors.remove(source).is_some() {
+			info!("{source}: reading works again");
+		}
+	}
+
+	fn handle(&mut self, request: Request) -> Refresh {
+		match request {
+			Request::Connect(label, reply) => {
+				let (messages, errors) = self.protocol.initial();
+				for e in errors {
+					error!("{e}");
+				}
+				for m in messages {
+					debug!("-> {label}: {m}");
+					let _ = reply.send(m);
+				}
+				Refresh::default()
+			}
+			Request::Message(label, reply, raw) => {
+				debug!("<- {label}: {raw}");
+				let started = Instant::now();
+				let handled = self.protocol.handle(&raw);
+				if let Some(f) = handled.failure {
+					error!("{f}");
+				}
+				for m in handled.replies {
+					debug!("-> {label}: {m}");
+					let _ = reply.send(m);
+				}
+				debug!("handled in {} µs", started.elapsed().as_micros());
+				handled.refresh
+			}
+		}
+	}
+
+	/// Pushes the state an action changed to every client.
+	fn refresh(&mut self, refresh: Refresh) {
+		if refresh.master {
+			match self.protocol.refresh_master() {
+				Ok(Some(m)) => self.send_all(m),
+				Ok(None) => {}
+				Err(e) => error!("Error refreshing state: {e}"),
+			}
+		}
+		if refresh.apps {
+			match self.protocol.refresh_apps() {
+				Ok(Some(m)) => self.send_all(m),
+				Ok(None) => {}
+				Err(e) => error!("Error refreshing apps: {e}"),
+			}
+		}
+	}
+
+	/// Reads the state and sends what changed. Returns whether both reads worked.
+	fn poll(&mut self) -> bool {
+		let mut ok = true;
+		match self.protocol.refresh_master() {
+			Ok(m) => {
+				self.worked("master");
+				if let Some(m) = m {
+					self.send_all(m);
+				}
+			}
+			Err(e) => {
+				ok = false;
+				self.log_once("master", e);
+			}
+		}
+		match self.protocol.refresh_apps() {
+			Ok(m) => {
+				self.worked("apps");
+				if let Some(m) = m {
+					self.send_all(m);
+				}
+			}
+			Err(e) => {
+				ok = false;
+				self.log_once("apps", e);
+			}
+		}
+		ok
+	}
+
+	/// After the system slept: a fresh audio backend and the full state sent to every client.
+	fn recover(&mut self, reason: &str) {
+		info!("Recovering after {reason}");
+		if let Err(e) = self.protocol.backend.reset() {
+			error!("Failed to reset the audio backend: {e}");
+		}
+		self.protocol.forget();
+		self.errors.clear();
+		for attempt in 1..=RECOVERY_ATTEMPTS {
+			if self.poll() {
+				info!("Recovery complete (attempt {attempt}).");
+				return;
+			}
+			std::thread::sleep(RECOVERY_RETRY);
+		}
+		error!("Audio state is still unreadable; polling and actions will keep trying.");
+	}
+
+	fn run(mut self, requests: Receiver<Request>, config: Arc<Mutex<Config>>) {
+		let mut next_poll = Instant::now();
+		let mut last_tick = SystemTime::now();
+		loop {
+			let polling = config.lock().unwrap().polling.clone();
+			let interval = Duration::from_millis(polling.interval);
+			let wait = if polling.enabled { next_poll.saturating_duration_since(Instant::now()).min(TICK) } else { TICK };
+			match requests.recv_timeout(wait) {
+				Ok(request) => {
+					// Actions run one at a time, in order. The refresh waits until no more are queued,
+					// so each step of a fast rotary turn isn't followed by a full app list read.
+					let mut refresh = self.handle(request);
+					while let Ok(next) = requests.try_recv() {
+						refresh |= self.handle(next);
+					}
+					self.refresh(refresh);
+				}
+				Err(RecvTimeoutError::Timeout) => {}
+				Err(RecvTimeoutError::Disconnected) => return,
+			}
+			let now = SystemTime::now();
+			let gap = now.duration_since(last_tick).unwrap_or_default();
+			last_tick = now;
+			if gap > WAKE_GAP {
+				self.recover(&format!("a {} s pause (system sleep?)", gap.as_secs()));
+				last_tick = SystemTime::now();
+				next_poll = Instant::now() + interval;
+				continue;
+			}
+			if polling.enabled && Instant::now() >= next_poll {
+				self.poll();
+				next_poll = Instant::now() + interval;
+			}
+		}
+	}
+}
+
+/// Starts the worker thread. Audio is opened there because COM objects belong to their thread.
+pub fn start_worker(requests: Receiver<Request>, broadcast: broadcast::Sender<Arc<str>>, config: Arc<Mutex<Config>>) {
+	std::thread::Builder::new()
+		.name("audio".into())
+		.spawn(move || {
+			unsafe {
+				let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+			}
+			let audio = loop {
+				match Audio::new() {
+					Ok(a) => break a,
+					Err(e) => {
+						error!("Cannot open Windows audio, retrying: {}", e.message());
+						std::thread::sleep(RECOVERY_RETRY);
+					}
+				}
+			};
+			let worker = Worker { protocol: Protocol::new(Retrying(audio)), broadcast, errors: HashMap::new() };
+			worker.run(requests, config);
+		})
+		.expect("audio thread");
+}
+
+pub async fn serve(
+	listener: std::net::TcpListener,
+	requests: Sender<Request>,
+	broadcast: broadcast::Sender<Arc<str>>,
+	clients: Arc<AtomicUsize>,
+) {
+	let listener = TcpListener::from_std(listener).expect("listener");
+	loop {
+		let (stream, address) = match listener.accept().await {
+			Ok(c) => c,
+			Err(e) => {
+				warn!("accept failed: {e}");
+				continue;
+			}
+		};
+		let _ = stream.set_nodelay(true);
+		let requests = requests.clone();
+		let updates = broadcast.subscribe();
+		let clients = clients.clone();
+		tokio::spawn(async move {
+			let label = address.to_string();
+			let ws = match tokio_tungstenite::accept_async(stream).await {
+				Ok(ws) => ws,
+				Err(e) => {
+					debug!("WebSocket handshake with {label} failed: {e}");
+					return;
+				}
+			};
+			let count = clients.fetch_add(1, Ordering::Relaxed) + 1;
+			info!("Client connected: {label} ({count} connected)");
+			let reason = client(ws, label.clone(), requests, updates).await;
+			let count = clients.fetch_sub(1, Ordering::Relaxed) - 1;
+			info!("Client disconnected: {label} ({reason}; {count} connected)");
+		});
+	}
+}
+
+async fn client(
+	ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+	label: String,
+	requests: Sender<Request>,
+	mut updates: broadcast::Receiver<Arc<str>>,
+) -> String {
+	let (mut sink, mut stream) = ws.split();
+	let (reply, mut replies) = mpsc::unbounded_channel::<String>();
+	if requests.send(Request::Connect(label.clone(), reply.clone())).is_err() {
+		return "server stopping".into();
+	}
+	let mut heartbeat = tokio::time::interval_at(tokio::time::Instant::now() + HEARTBEAT, HEARTBEAT);
+	let mut alive = true;
+	loop {
+		tokio::select! {
+			incoming = stream.next() => match incoming {
+				Some(Ok(Message::Text(text))) => {
+					let _ = requests.send(Request::Message(label.clone(), reply.clone(), text.to_string()));
+				}
+				Some(Ok(Message::Binary(data))) => {
+					let text = String::from_utf8_lossy(&data).into_owned();
+					let _ = requests.send(Request::Message(label.clone(), reply.clone(), text));
+				}
+				Some(Ok(Message::Pong(_))) => alive = true,
+				Some(Ok(Message::Close(frame))) => {
+					return match frame {
+						Some(f) => format!("code {}", u16::from(f.code)),
+						None => "closed".into(),
+					};
+				}
+				Some(Ok(_)) => {}
+				Some(Err(e)) => return format!("error: {e}"),
+				None => return "connection closed".into(),
+			},
+			Some(out) = replies.recv() => {
+				if sink.send(Message::Text(out.into())).await.is_err() {
+					return "send failed".into();
+				}
+			}
+			update = updates.recv() => match update {
+				Ok(out) => {
+					if sink.send(Message::Text(out.as_ref().into())).await.is_err() {
+						return "send failed".into();
+					}
+				}
+				Err(broadcast::error::RecvError::Lagged(n)) => warn!("{label} missed {n} updates"),
+				Err(broadcast::error::RecvError::Closed) => return "server stopping".into(),
+			},
+			_ = heartbeat.tick() => {
+				if !alive {
+					warn!("Client {label} did not answer the last ping; dropping the connection.");
+					return "no answer to ping".into();
+				}
+				alive = false;
+				if sink.send(Message::Ping(Default::default())).await.is_err() {
+					return "send failed".into();
+				}
+			}
+		}
+	}
+}
