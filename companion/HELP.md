@@ -2,7 +2,7 @@
 
 Controls the volume of Windows PCs from Companion: the master volume and the volume of each application (the same apps as the Windows Volume Mixer).
 
-**On each PC to control**, run `RemoteVolume.exe` (native, under 1 MB, about 3 MB of memory). It sits in the taskbar notification area; its menu shows the address to use (`ws://IP:2501`), the number of connected clients, and lets you start it with Windows. Allow TCP port 2501 through the Windows firewall on that PC.
+**On each PC to control**, run `RemoteVolume.exe` ([download the latest release](https://github.com/ElementV2/remote-volume/releases/latest)) (native, under 1 MB, about 3 MB of memory). It sits in the taskbar notification area; its menu shows the address to use (`ws://IP:2501`), the number of connected clients, and lets you start it with Windows. Allow TCP port 2501 through the Windows firewall on that PC.
 
 **In Companion**, add one connection per PC with that PC's IP address and port 2501. With **Reconnect** on, a dropped connection is retried after 0.5 s, then up to every 5 s; a PC that is switched off or unplugged is detected within 10 s.
 
