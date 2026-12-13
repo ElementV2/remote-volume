@@ -10,6 +10,7 @@
 mod apps;
 mod audio;
 mod config;
+mod firewall;
 mod log;
 mod protocol;
 mod server;
@@ -84,6 +85,10 @@ fn main() {
 	let config = config::Config::load();
 	log::init(config::dir().join("remote-volume.log"), config.verbose);
 	info!("Remote Volume {} (native) starting", env!("CARGO_PKG_VERSION"));
+	let port = config.port;
+	let shared = Arc::new(Mutex::new(config));
+	firewall::on_launch(&shared, port);
+	let config = shared.lock().unwrap().clone();
 
 	let listener = match std::net::TcpListener::bind(("0.0.0.0", config.port)) {
 		Ok(l) => l,
@@ -103,8 +108,6 @@ fn main() {
 	listener.set_nonblocking(true).expect("non-blocking listener");
 	info!("WebSocket server started on ws://0.0.0.0:{}", config.port);
 
-	let port = config.port;
-	let shared = Arc::new(Mutex::new(config));
 	let clients = Arc::new(Clients::default());
 	let (requests_tx, requests_rx) = mpsc::channel();
 	watch::init(requests_tx.clone());
@@ -226,7 +229,24 @@ fn main() {
 			Event::UserEvent(UserEvent::Ipc(kind, message)) => {
 				let Ok(msg) = serde_json::from_str::<serde_json::Value>(&message) else { return };
 				match msg["cmd"].as_str().unwrap_or("") {
-					"info" => windows.send_info(kind, &info_json(port, &shared, &clients)),
+					"info" => {
+						firewall::refresh_soon(port);
+						windows.send_info(kind, &info_json(port, &shared, &clients));
+					}
+					"firewall" => {
+						if !firewall::busy() {
+							let shared = shared.clone();
+							std::thread::spawn(move || match firewall::allow(port) {
+								Ok(true) => {
+									let mut config = shared.lock().unwrap();
+									config.firewall_declined = false;
+									config.save();
+								}
+								Ok(false) => {}
+								Err(e) => error!("Firewall rule not created: {e}"),
+							});
+						}
+					}
 					"log" => info!("Window ({kind:?}): {}", msg["message"].as_str().unwrap_or("")),
 					"drag" => windows.drag(kind),
 					"close" => windows.close(kind),
@@ -331,6 +351,13 @@ fn info_json(port: u16, shared: &Arc<Mutex<config::Config>>, clients: &Clients) 
 		"restartNeeded": config.port != port,
 		"autostart": config::autostart_enabled(),
 		"polling": config.polling.enabled,
+		"firewall": if firewall::busy() { "busy" } else {
+			match firewall::state() {
+				firewall::State::Allowed => "allowed",
+				firewall::State::Missing => "missing",
+				firewall::State::Unknown => "unknown",
+			}
+		},
 		"clients": list,
 	})
 	.to_string()

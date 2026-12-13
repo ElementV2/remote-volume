@@ -31,11 +31,13 @@ pub struct Config {
 	pub polling: Polling,
 	/// Also log every message received and sent.
 	pub verbose: bool,
+	/// The user said no to the firewall question at launch: don't ask again (the window still offers it).
+	pub firewall_declined: bool,
 }
 
 impl Default for Config {
 	fn default() -> Self {
-		Self { port: DEFAULT_PORT, polling: Polling::default(), verbose: false }
+		Self { port: DEFAULT_PORT, polling: Polling::default(), verbose: false, firewall_declined: false }
 	}
 }
 

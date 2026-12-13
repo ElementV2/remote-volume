@@ -8,12 +8,13 @@ Réécriture native en Rust de [Remote Volume](https://github.com/ultimategmbh/r
 |---|---|---|
 | Taille | 271 Mo | ~1,3 Mo, un seul `.exe` |
 | Mémoire au repos | ~370 Mo, 4 processus | ~3 Mo privés, 1 processus |
+| Processeur au repos | relecture toutes les secondes | ~0,1 % d'un cœur (notifications Windows) |
 | Réponse à une commande | | 2 à 9 ms |
 
 ## Installation
 
 1. Copier `RemoteVolume.exe` où vous voulez (par exemple `%LOCALAPPDATA%\Programs\Remote Volume Native\`) et le lancer.
-2. Autoriser le **port TCP 2501** en entrée dans le pare-feu Windows si Companion tourne sur un autre PC.
+2. Au premier lancement, Remote Volume propose d'**autoriser le pare-feu Windows** : répondez « Oui » puis confirmez la demande de Windows. La règle n'admet que le réseau local, sur le port et le `.exe` de l'appli (tous types de réseau, car un réseau de régie est souvent classé « Public »). Inutile si Companion tourne sur le même PC ; sinon, la fenêtre de l'appli permet de le faire plus tard.
 3. Dans Companion, ajouter une connexion **Remote Volume** avec l'adresse IP du PC et le port 2501. L'adresse exacte est affichée dans la fenêtre de l'appli (« Copier »).
 
 Windows 10 ou 11 (x64). La fenêtre utilise WebView2, déjà présent sur Windows 11.
@@ -22,9 +23,10 @@ Windows 10 ou 11 (x64). La fenêtre utilise WebView2, déjà présent sur Window
 
 L'appli vit dans la zone de notification :
 
-- **clic gauche** : panneau rapide (volume général, mute de chaque appli) ;
-- **double-clic** : fenêtre complète (adresse, clients connectés et leur latence, réglages, mélangeur) ;
-- **clic droit** : menu (démarrage avec Windows, suivi des changements, dossier des réglages, quitter).
+- **clic** : panneau rapide (volume général, mute de chaque appli), comme le volume de Windows ;
+- **clic droit** : menu (ouvrir la fenêtre, démarrage avec Windows, suivi des changements, dossier des réglages, quitter).
+
+La fenêtre complète (adresse, clients connectés et leur latence, pare-feu, réglages, mélangeur) s'ouvre depuis « Ouvrir Remote Volume… ».
 
 Relancer le `.exe` ouvre la fenêtre de la copie déjà lancée. Réglages et journal : `%APPDATA%\RemoteVolumeNative\`.
 
@@ -32,10 +34,13 @@ Relancer le `.exe` ouvre la fenêtre de la copie déjà lancée. Réglages et jo
 
 Testé en conditions réelles avec Companion :
 
+Les changements faits sur le PC lui-même arrivent par les **notifications de Windows** (volume, mute, sorties audio, applis qui ouvrent du son, processus qui se terminent), sans relecture permanente ; une relecture de sécurité a lieu toutes les 5 s. Interrupteur « Suivre les changements faits sur ce PC ».
+
 | Situation | Résultat |
 |---|---|
 | Une appli se lance (ou joue son premier son) | visible en ~0,4 s, Companion la voit aussitôt |
-| Une appli est fermée | retirée en ~0,2 s, Companion la marque « pas lancée » |
+| Une appli est fermée | retirée en ~60 ms, Companion la marque « pas lancée » |
+| Volume changé au clavier ou dans le mélangeur | Companion à jour aussitôt |
 | L'appli est relancée | réapparaît seule avec son dernier volume ; les boutons Companion remarchent (ils visent le nom, pas le processus) |
 | Appli à plusieurs processus (Chrome, Discord…) | regroupée en une seule appli |
 | Remote Volume redémarre | Companion se reconnecte seul |

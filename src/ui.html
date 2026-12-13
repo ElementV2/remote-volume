@@ -141,6 +141,11 @@ h1{font-size:24px;font-weight:700;letter-spacing:-.3px}
 <button class="switch" role="switch" aria-checked="false" data-set="polling" aria-label="Suivre les changements faits sur ce PC"></button>
 </div>
 <div class="row">
+<div class="grow"><div class="title">Pare-feu Windows</div><div class="hint" id="fw-hint">Vérification…</div></div>
+<span class="pill" id="fw-pill" hidden></span>
+<button class="btn" id="fw-btn" hidden>Autoriser…</button>
+</div>
+<div class="row">
 <label class="grow title" for="port">Port</label>
 <input class="field" id="port" type="text" inputmode="numeric" maxlength="5">
 <button class="btn ghost" id="restart" hidden>Redémarrer</button>
@@ -343,6 +348,16 @@ function renderInfo() {
 	const port = $('#port');
 	if (port && document.activeElement !== port) port.value = info.configPort;
 	const r = $('#restart'); if (r) r.hidden = !info.restartNeeded;
+	const fw = { allowed: ['Autorisé', 'Companion peut se connecter depuis votre réseau local.', false, false],
+		missing: ['Bloqué', 'Companion installé sur un autre PC ne pourra pas se connecter.', true, true],
+		busy: ['…', 'Confirmez la demande de Windows…', false, true],
+		unknown: ['', 'Vérification…', false, false] }[info.firewall] || ['', '', false, false];
+	const pill = $('#fw-pill');
+	if (pill) {
+		pill.hidden = !fw[0]; pill.textContent = fw[0]; pill.classList.toggle('off', fw[2] || info.firewall === 'busy');
+		$('#fw-hint').textContent = fw[1];
+		const b = $('#fw-btn'); b.hidden = info.firewall !== 'missing';
+	}
 	const h = $('#port-hint'); if (h) h.hidden = !info.restartNeeded;
 	const box = $('#clients');
 	if (box) {
@@ -387,6 +402,7 @@ if (portField) {
 	portField.addEventListener('keydown', (e) => { if (e.key === 'Enter') portField.blur(); });
 }
 const restart = $('#restart'); if (restart) restart.addEventListener('click', () => host('restart'));
+const fwBtn = $('#fw-btn'); if (fwBtn) fwBtn.addEventListener('click', () => { host('firewall'); setTimeout(() => host('info'), 300); });
 
 let lastHeight = 0;
 function reportHeight() {
