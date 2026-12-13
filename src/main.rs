@@ -14,6 +14,7 @@ mod log;
 mod protocol;
 mod server;
 mod ui;
+mod watch;
 
 use server::Clients;
 use std::sync::{Arc, Mutex, mpsc};
@@ -106,6 +107,7 @@ fn main() {
 	let shared = Arc::new(Mutex::new(config));
 	let clients = Arc::new(Clients::default());
 	let (requests_tx, requests_rx) = mpsc::channel();
+	watch::init(requests_tx.clone());
 	let (broadcast, _) = tokio::sync::broadcast::channel(256);
 
 	server::start_worker(requests_rx, broadcast.clone(), shared.clone());
@@ -145,7 +147,7 @@ fn main() {
 		})));
 	}
 
-	// --- tray icon: left click = panel, double click = window, right click = this menu ---
+	// --- tray icon: left click = panel (like the Windows sound flyout), right click = this menu ---
 	let open = MenuItem::new("Ouvrir Remote Volume…", true, None);
 	let address = MenuItem::new(format!("ws://{}:{port}", ui::local_ip()), false, None);
 	let status = MenuItem::new(status_text(0), false, None);
@@ -202,10 +204,6 @@ fn main() {
 				rect,
 				..
 			})) => windows.toggle_panel(target, rect),
-			Event::UserEvent(UserEvent::Tray(TrayIconEvent::DoubleClick { button: MouseButton::Left, .. })) => {
-				windows.close(Kind::Panel);
-				windows.open_main(target);
-			}
 			Event::UserEvent(UserEvent::Show) => windows.open_main(target),
 			Event::UserEvent(UserEvent::Menu(e)) => {
 				if e.id == quit.id() {

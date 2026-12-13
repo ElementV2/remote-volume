@@ -13,6 +13,7 @@ use tray_icon::menu::MenuEvent;
 use tray_icon::{Rect, TrayIconEvent};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
+use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, w};
@@ -53,6 +54,7 @@ pub struct Windows {
 	panel: Option<Open>,
 	panel_anchor: Option<Rect>,
 	panel_closed_at: Option<Instant>,
+	panel_opened_at: Option<Instant>,
 }
 
 /// The PC's address on the LAN (no packet is sent).
@@ -68,6 +70,11 @@ pub fn open_path(path: &std::path::Path) {
 	unsafe {
 		ShellExecuteW(None, w!("open"), &HSTRING::from(path.as_os_str()), None, None, SW_SHOWNORMAL);
 	}
+}
+
+/// The system's double-click time (500 ms by default).
+fn double_click_time() -> Duration {
+	Duration::from_millis(unsafe { GetDoubleClickTime() } as u64)
 }
 
 fn dark_mode() -> bool {
@@ -100,6 +107,7 @@ impl Windows {
 			panel: None,
 			panel_anchor: None,
 			panel_closed_at: None,
+			panel_opened_at: None,
 		}
 	}
 
@@ -178,9 +186,15 @@ impl Windows {
 		self.main = Some(open);
 	}
 
+	/// A click on the tray icon. A double click is not a separate gesture: its second click
+	/// (and the focus it takes from the panel) is ignored, so the panel just stays open.
 	pub fn toggle_panel(&mut self, target: &EventLoopWindowTarget<UserEvent>, anchor: Rect) {
-		if self.panel.is_some() {
-			self.close(Kind::Panel);
+		if let Some(open) = &self.panel {
+			if self.panel_opened_at.is_some_and(|t| t.elapsed() < double_click_time()) {
+				open.window.set_focus();
+			} else {
+				self.close(Kind::Panel);
+			}
 			return;
 		}
 		if self.panel_closed_at.is_some_and(|t| t.elapsed() < REOPEN_GUARD) {
@@ -189,6 +203,7 @@ impl Windows {
 		let Some(open) = self.build(target, Kind::Panel, LogicalSize::new(PANEL_WIDTH, 420.0)) else { return };
 		self.panel_anchor = Some(anchor);
 		self.panel = Some(open);
+		self.panel_opened_at = Some(Instant::now());
 		self.place_panel();
 		if let Some(open) = &self.panel {
 			open.window.set_visible(true);
@@ -229,6 +244,10 @@ impl Windows {
 	}
 
 	pub fn panel_lost_focus(&mut self) {
+		// The second click of a double click on the tray icon takes the focus: not a click elsewhere.
+		if self.panel_opened_at.is_some_and(|t| t.elapsed() < double_click_time()) {
+			return;
+		}
 		self.close(Kind::Panel);
 		self.panel_closed_at = Some(Instant::now());
 	}

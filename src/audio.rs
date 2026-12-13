@@ -191,6 +191,10 @@ impl Audio {
 		Ok(())
 	}
 
+	pub fn enumerator(&self) -> &IMMDeviceEnumerator {
+		&self.enumerator
+	}
+
 	fn endpoint(&self) -> Result<(IMMDevice, IAudioEndpointVolume)> {
 		unsafe {
 			let device = self.enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
@@ -211,11 +215,11 @@ impl Audio {
 	}
 
 	pub fn set_volume(&self, value: u32) -> Result<()> {
-		unsafe { self.endpoint()?.1.SetMasterVolumeLevelScalar(value as f32 / 100.0, std::ptr::null()) }
+		unsafe { self.endpoint()?.1.SetMasterVolumeLevelScalar(value as f32 / 100.0, &crate::watch::OUR_CONTEXT) }
 	}
 
 	pub fn set_muted(&self, muted: bool) -> Result<()> {
-		unsafe { self.endpoint()?.1.SetMute(muted, std::ptr::null()) }
+		unsafe { self.endpoint()?.1.SetMute(muted, &crate::watch::OUR_CONTEXT) }
 	}
 
 	pub fn sessions(&mut self) -> Result<Vec<Session>> {
@@ -243,7 +247,7 @@ impl Audio {
 		let mut count = 0;
 		each_session(&self.enumerator, |s| {
 			if pids.contains(&s.pid) {
-				unsafe { s.volume.SetMasterVolume(value as f32 / 100.0, std::ptr::null())? };
+				unsafe { s.volume.SetMasterVolume(value as f32 / 100.0, &crate::watch::OUR_CONTEXT)? };
 				count += 1;
 			}
 			Ok(())
@@ -255,7 +259,7 @@ impl Audio {
 		let mut count = 0;
 		each_session(&self.enumerator, |s| {
 			if pids.contains(&s.pid) {
-				unsafe { s.volume.SetMute(muted, std::ptr::null())? };
+				unsafe { s.volume.SetMute(muted, &crate::watch::OUR_CONTEXT)? };
 				count += 1;
 			}
 			Ok(())

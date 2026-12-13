@@ -13,15 +13,14 @@ const RUN_VALUE: &str = "RemoteVolume";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Polling {
-	/// Pick up changes made on the PC itself (keyboard, Windows mixer, apps starting).
+	/// Pick up changes made on the PC itself (keyboard, Windows mixer, apps starting), through
+	/// Windows notifications. The name is kept from the Electron version's polling setting.
 	pub enabled: bool,
-	/// Milliseconds between two reads, 100 - 10000.
-	pub interval: u64,
 }
 
 impl Default for Polling {
 	fn default() -> Self {
-		Self { enabled: true, interval: 500 }
+		Self { enabled: true }
 	}
 }
 
@@ -57,7 +56,6 @@ impl Config {
 		if config.port == 0 {
 			config.port = DEFAULT_PORT;
 		}
-		config.polling.interval = config.polling.interval.clamp(100, 10_000);
 		config.save();
 		config
 	}

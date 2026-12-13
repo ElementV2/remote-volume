@@ -5,6 +5,7 @@ use crate::apps::Session;
 use crate::audio::{Audio, Master};
 use crate::config::Config;
 use crate::protocol::{Backend, Protocol, Refresh};
+use crate::watch::{Change, Watcher};
 use crate::{debug, error, info, warn};
 use futures_util::{SinkExt, StreamExt};
 use std::collections::{BTreeMap, HashMap};
@@ -23,6 +24,8 @@ pub type Reply = mpsc::UnboundedSender<String>;
 pub enum WorkerRequest {
 	Connect(String, Reply),
 	Message(String, Reply, String),
+	/// Windows reported a change (see watch.rs).
+	Changed(Change),
 }
 
 // Clients are pinged this often; one that hasn't answered by the next ping is dropped.
@@ -34,10 +37,14 @@ const WAKE_GAP: Duration = Duration::from_secs(10);
 // Right after a resume the audio devices may not be back yet, so the first reads can fail.
 const RECOVERY_ATTEMPTS: u32 = 5;
 const RECOVERY_RETRY: Duration = Duration::from_secs(2);
+// Notifications that arrive this close together are handled as one refresh.
+const COALESCE: Duration = Duration::from_millis(25);
+// With notifications on, the state is still re-read this often, in case one was missed.
+const SAFETY_POLL: Duration = Duration::from_secs(5);
 
 /// Core Audio with one retry on a fresh device enumerator: the old one goes stale when the
 /// audio service restarts or devices are re-created (e.g. after sleep).
-struct Retrying(Audio);
+struct Retrying(Audio, u64);
 
 impl Retrying {
 	fn call<T>(&mut self, f: impl Fn(&mut Audio) -> windows::core::Result<T>) -> Result<T, String> {
@@ -45,6 +52,7 @@ impl Retrying {
 			Ok(v) => Ok(v),
 			Err(_) => {
 				self.0.reset().map_err(|e| e.message())?;
+				self.1 += 1; // a new enumerator: the notifications must be registered again
 				f(&mut self.0).map_err(|e| e.message())
 			}
 		}
@@ -53,6 +61,7 @@ impl Retrying {
 
 impl Backend for Retrying {
 	fn reset(&mut self) -> Result<(), String> {
+		self.1 += 1;
 		self.0.reset().map_err(|e| e.message())
 	}
 	fn master(&mut self) -> Result<Master, String> {
@@ -80,6 +89,11 @@ struct Worker {
 	broadcast: broadcast::Sender<Arc<str>>,
 	/// A recurring failure (e.g. on every poll) is only logged when its message changes.
 	errors: HashMap<&'static str, String>,
+	watcher: Watcher,
+	/// The backend generation the watcher was wired for.
+	wired: u64,
+	pending: Change,
+	due: Option<Instant>,
 }
 
 impl Worker {
@@ -128,6 +142,11 @@ impl Worker {
 				debug!("handled in {} µs", started.elapsed().as_micros());
 				handled.refresh
 			}
+			WorkerRequest::Changed(change) => {
+				self.pending |= change;
+				self.due.get_or_insert_with(|| Instant::now() + COALESCE);
+				Refresh::default()
+			}
 		}
 	}
 
@@ -151,7 +170,13 @@ impl Worker {
 
 	/// Reads the state and sends what changed. Returns whether both reads worked.
 	fn poll(&mut self) -> bool {
+		self.poll_apps_changed().0
+	}
+
+	/// Like poll, and also says whether the app list changed.
+	fn poll_apps_changed(&mut self) -> (bool, bool) {
 		let mut ok = true;
+		let mut apps_changed = false;
 		match self.protocol.refresh_master() {
 			Ok(m) => {
 				self.worked("master");
@@ -168,6 +193,7 @@ impl Worker {
 			Ok(m) => {
 				self.worked("apps");
 				if let Some(m) = m {
+					apps_changed = true;
 					self.send_all(m);
 				}
 			}
@@ -176,7 +202,24 @@ impl Worker {
 				self.log_once("apps", e);
 			}
 		}
-		ok
+		(ok, apps_changed)
+	}
+
+	/// Registers the notifications on the current devices and sessions.
+	fn rewire(&mut self) {
+		self.watcher.wire(self.protocol.backend.0.enumerator());
+		self.wired = self.protocol.backend.1;
+	}
+
+	/// Handles the notifications collected during the last COALESCE window.
+	fn apply_changes(&mut self) {
+		let change = std::mem::take(&mut self.pending);
+		self.due = None;
+		debug!("Change notified: {change:?}");
+		if change.rewire && self.watcher.active() {
+			self.rewire();
+		}
+		self.refresh(Refresh { master: change.master, apps: change.apps });
 	}
 
 	/// After the system slept: a fresh audio backend and the full state sent to every client.
@@ -187,6 +230,9 @@ impl Worker {
 		}
 		self.protocol.forget();
 		self.errors.clear();
+		if self.watcher.active() {
+			self.rewire();
+		}
 		for attempt in 1..=RECOVERY_ATTEMPTS {
 			if self.poll() {
 				info!("Recovery complete (attempt {attempt}).");
@@ -198,12 +244,31 @@ impl Worker {
 	}
 
 	fn run(mut self, requests: Receiver<WorkerRequest>, config: Arc<Mutex<Config>>) {
-		let mut next_poll = Instant::now();
+		let mut next_poll = Instant::now() + SAFETY_POLL;
 		let mut last_tick = SystemTime::now();
 		loop {
-			let polling = config.lock().unwrap().polling.clone();
-			let interval = Duration::from_millis(polling.interval);
-			let wait = if polling.enabled { next_poll.saturating_duration_since(Instant::now()).min(TICK) } else { TICK };
+			// "Suivre les changements faits sur ce PC": Windows notifications plus a slow safety poll.
+			let follow = config.lock().unwrap().polling.enabled;
+			if follow && !self.watcher.active() {
+				self.rewire();
+				self.poll();
+				info!("Following changes made on this PC (Windows notifications)");
+			} else if !follow && self.watcher.active() {
+				self.watcher.unwire();
+				info!("No longer following changes made on this PC");
+			}
+			if self.watcher.active() && self.wired != self.protocol.backend.1 {
+				self.rewire(); // the backend was reset after an error
+			}
+
+			let now = Instant::now();
+			let mut wait = TICK;
+			if follow {
+				wait = wait.min(next_poll.saturating_duration_since(now));
+			}
+			if let Some(due) = self.due {
+				wait = wait.min(due.saturating_duration_since(now));
+			}
 			match requests.recv_timeout(wait) {
 				Ok(request) => {
 					// Actions run one at a time, in order. The refresh waits until no more are queued,
@@ -223,12 +288,19 @@ impl Worker {
 			if gap > WAKE_GAP {
 				self.recover(&format!("a {} s pause (system sleep?)", gap.as_secs()));
 				last_tick = SystemTime::now();
-				next_poll = Instant::now() + interval;
+				next_poll = Instant::now() + SAFETY_POLL;
 				continue;
 			}
-			if polling.enabled && Instant::now() >= next_poll {
-				self.poll();
-				next_poll = Instant::now() + interval;
+			if self.due.is_some_and(|due| Instant::now() >= due) {
+				self.apply_changes();
+			}
+			if follow && Instant::now() >= next_poll {
+				let (_, apps_changed) = self.poll_apps_changed();
+				if apps_changed {
+					debug!("Safety poll found a change the notifications missed");
+					self.rewire();
+				}
+				next_poll = Instant::now() + SAFETY_POLL;
 			}
 		}
 	}
@@ -251,7 +323,15 @@ pub fn start_worker(requests: Receiver<WorkerRequest>, broadcast: broadcast::Sen
 					}
 				}
 			};
-			let worker = Worker { protocol: Protocol::new(Retrying(audio)), broadcast, errors: HashMap::new() };
+			let worker = Worker {
+				protocol: Protocol::new(Retrying(audio, 0)),
+				broadcast,
+				errors: HashMap::new(),
+				watcher: Watcher::new(),
+				wired: 0,
+				pending: Change::default(),
+				due: None,
+			};
 			worker.run(requests, config);
 		})
 		.expect("audio thread");
