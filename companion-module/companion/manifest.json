@@ -1,0 +1,35 @@
+{
+	"id": "uts-remotevolume",
+	"name": "uts-remotevolume",
+	"shortname": "Remote Volume",
+	"description": "Control the master and per-application volume of Windows PCs running Remote Volume (native), including fine 1% steps and Stream Deck + dials",
+	"version": "2.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/Mngnt/companion-module-uts-remotevolume.git",
+	"bugs": "https://github.com/Mngnt/companion-module-uts-remotevolume/issues",
+	"maintainers": [
+		{
+			"name": "Leon Reucher",
+			"email": "leon.reucher@ultimate-technology.de"
+		}
+	],
+	"legacyIds": [],
+	"runtime": {
+		"type": "node22",
+		"api": "nodejs-ipc",
+		"apiVersion": "0.0.0",
+		"entrypoint": "../index.js"
+	},
+	"manufacturer": "UTS",
+	"products": [
+		"Remote Volume"
+	],
+	"keywords": [
+		"Volume",
+		"Loudness",
+		"Speaker",
+		"Mixer",
+		"Application",
+		"Mute"
+	]
+}
