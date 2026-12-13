@@ -7,106 +7,127 @@ import { getPresetDefinitions } from './presets.js'
 import WebSocket from 'ws'
 import { AppRegistry, appActionMessage, appVariableDefinitions, appVariableValues } from './apps.js'
 
-class HDMIVideoWallProcessor extends InstanceBase {
+// A PC that is switched off or unplugged never closes the connection, so it is pinged: one that
+// misses a pong is dropped (and reconnected) within two intervals instead of minutes.
+const HEARTBEAT_MS = 5000
+const CONNECT_TIMEOUT_MS = 3000
+const RECONNECT_MIN_MS = 500
+const RECONNECT_MAX_MS = 5000
+
+class RemoteVolumeInstance extends InstanceBase {
 	isInitialized = false
-	reconnectInterval = 5000
+	ws = null
 	reconnectTimer = null
+	heartbeatTimer = null
+	reconnectDelay = RECONNECT_MIN_MS
+	lastError = undefined
 
 	async init(config) {
 		this.config = config
 		this.muted = null
+		this.volume = null
 		this.appRegistry = new AppRegistry()
 		this.appDefinitionsKey = undefined
 		this.refreshApps()
-
-		this.initWebSocket()
 		this.isInitialized = true
+		this.connect()
 	}
 
 	async destroy() {
 		this.isInitialized = false
 		clearTimeout(this.appRefreshTimer)
-		if (this.reconnectTimer) {
-			clearInterval(this.reconnectTimer)
-			this.reconnectTimer = null
-		}
-		if (this.ws) {
-			this.ws.close(1000)
-			delete this.ws
-		}
+		this.disconnect()
 	}
 
 	async configUpdated(config) {
 		this.config = config
-		this.initWebSocket()
+		this.reconnectDelay = RECONNECT_MIN_MS
+		this.connect()
 	}
 
-	maybeReconnect() {
-		if (this.isInitialized && this.config.reconnect) {
-			if (this.reconnectTimer) {
-				clearInterval(this.reconnectTimer)
-			}
-
-			this.reconnectTimer = setInterval(() => {
-				this.initWebSocket()
-			}, this.reconnectInterval)
+	disconnect() {
+		clearTimeout(this.reconnectTimer)
+		clearInterval(this.heartbeatTimer)
+		this.reconnectTimer = null
+		this.heartbeatTimer = null
+		const ws = this.ws
+		this.ws = null
+		if (ws) {
+			ws.removeAllListeners()
+			ws.on('error', () => {}) // a late error from the old socket must not crash the module
+			ws.terminate()
 		}
 	}
 
-	initWebSocket() {
-		if (this.reconnectTimer) {
-			clearInterval(this.reconnectTimer)
+	scheduleReconnect() {
+		if (!this.isInitialized || !this.config.reconnect || this.reconnectTimer) return
+		this.reconnectTimer = setTimeout(() => {
 			this.reconnectTimer = null
-		}
+			this.connect()
+		}, this.reconnectDelay)
+		this.reconnectDelay = Math.min(this.reconnectDelay * 2, RECONNECT_MAX_MS)
+	}
 
-		const url = 'ws://' + this.config.targetIp + ':' + this.config.targetPort
-		if (!url || !this.config.targetIp) {
-			this.updateStatus(InstanceStatus.BadConfig, `Target IP is missing`)
+	connect() {
+		this.disconnect()
+		const host = String(this.config.targetIp ?? '').trim()
+		const port = Number(this.config.targetPort) || 2501
+		if (!host) {
+			this.updateStatus(InstanceStatus.BadConfig, 'Target IP is missing')
 			return
 		}
 
 		this.updateStatus(InstanceStatus.Connecting)
-
-		if (this.ws) {
-			this.ws.close(1000)
-			delete this.ws
-		}
-		const ws = new WebSocket(url)
+		const ws = new WebSocket(`ws://${host}:${port}`, { handshakeTimeout: CONNECT_TIMEOUT_MS })
 		this.ws = ws
-		if (!this.ws) {
-			throw new Error('WebSocket initialization failed')
-		}
+		let alive = true
 
-		// Events from a socket that has since been replaced (after a config change or a
-		// reconnect) are ignored, so a late close of the old socket can't schedule a
-		// reconnect that drops the new connection.
-		this.ws.addEventListener('open', () => {
+		ws.on('open', () => {
 			if (ws !== this.ws) return
 			this.updateStatus(InstanceStatus.Ok)
+			if (this.lastError) this.log('info', `Connected to Remote Volume at ${host}:${port}`)
+			this.lastError = undefined
+			this.reconnectDelay = RECONNECT_MIN_MS
+			this.heartbeatTimer = setInterval(() => {
+				if (!alive) {
+					this.log('warn', 'Remote Volume stopped answering; reconnecting')
+					ws.terminate()
+					return
+				}
+				alive = false
+				ws.ping()
+			}, HEARTBEAT_MS)
+		})
 
-			if (this.reconnectTimer) {
-				clearInterval(this.reconnectTimer)
-				this.reconnectTimer = null
+		ws.on('pong', () => {
+			alive = true
+		})
+
+		ws.on('message', (data) => {
+			if (ws !== this.ws) return
+			alive = true
+			this.messageReceived(data.toString())
+		})
+
+		ws.on('error', (error) => {
+			if (ws !== this.ws) return
+			// Logged once per distinct error, not on every reconnect attempt.
+			if (error.message !== this.lastError) {
+				this.lastError = error.message
+				this.log('error', `Remote Volume at ${host}:${port}: ${error.message}`)
 			}
+			this.updateStatus(InstanceStatus.ConnectionFailure, error.message)
 		})
 
-		this.ws.addEventListener('close', (event) => {
+		ws.on('close', (code) => {
 			if (ws !== this.ws) return
-			this.updateStatus(InstanceStatus.Disconnected, `Connection closed with code ${event?.code ?? event}`)
-			// No apps are known to be running until Remote Volume sends its list again on
-			// reconnect. Known apps keep their variables and buttons.
+			clearInterval(this.heartbeatTimer)
+			this.heartbeatTimer = null
+			if (!this.lastError) this.updateStatus(InstanceStatus.Disconnected, `Connection closed (code ${code})`)
+			// No app is known to be running until Remote Volume sends its list again on reconnect.
+			// Known apps keep their variables and buttons.
 			if (this.isInitialized) this.updateApps([])
-			this.maybeReconnect()
-		})
-
-		this.ws.addEventListener('message', (event) => {
-			if (ws !== this.ws) return
-			this.messageReceivedFromWebSocket(event)
-		})
-
-		this.ws.addEventListener('error', (data) => {
-			if (ws !== this.ws) return
-			this.log('error', data.message)
+			this.scheduleReconnect()
 		})
 	}
 
@@ -159,15 +180,15 @@ class HDMIVideoWallProcessor extends InstanceBase {
 		this.ws.send(JSON.stringify(message))
 	}
 
-	// Stores the full app list sent by the Remote Volume app.
+	// Stores the full app list sent by Remote Volume.
 	updateApps(list) {
 		this.appRegistry.setLive(list)
 		this.refreshApps()
 	}
 
-	// Remembers an app named in an action or feedback, so its variables exist before it
-	// first plays audio. Called from subscribe, which Companion runs for every action and
-	// feedback at startup, so the rebuild is batched.
+	// Remembers an app named in an action or feedback, so its variables exist before it first
+	// plays audio. Called from subscribe, which Companion runs for every action and feedback at
+	// startup, so the rebuild is batched.
 	rememberApp(name) {
 		if (!this.appRegistry.remember(name)) return
 		clearTimeout(this.appRefreshTimer)
@@ -176,8 +197,8 @@ class HDMIVideoWallProcessor extends InstanceBase {
 		}, 50)
 	}
 
-	// Action, feedback, preset and variable definitions are only rebuilt when an app is
-	// added or starts or stops running, not on every volume or mute change.
+	// Action, feedback, preset and variable definitions are only rebuilt when an app is added or
+	// starts or stops running, not on every volume or mute change.
 	refreshApps() {
 		const entries = this.appRegistry.entries
 		const key = this.appRegistry.definitionsKey()
@@ -195,58 +216,27 @@ class HDMIVideoWallProcessor extends InstanceBase {
 	parseStateObject(data) {
 		if (!data || typeof data !== 'object') return
 		if (data.response && typeof data.response === 'object' && 'error' in data.response) {
-			this.log('error', `Remote Volume ${data.action ?? 'request'} failed: ${data.response.error}`)
+			this.log('warn', `Remote Volume ${data.action ?? 'request'} failed: ${data.response.error}`)
 		}
 		if (Array.isArray(data.apps)) {
 			this.updateApps(data.apps)
 		}
-		if ('muted' in data) {
-			this.muted = data.muted
-			this.setVariableValues({
-				muted: this.muted,
-			})
+		const values = {}
+		if ('muted' in data) values.muted = this.muted = data.muted
+		if ('volume' in data) values.volume = this.volume = data.volume
+		if ('outputDevice' in data) values.output_audio_device_name = this.outputDevice = data.outputDevice
+		if (Object.keys(values).length) {
+			this.setVariableValues(values)
+			this.checkFeedbacks('muted')
 		}
-		if ('volume' in data) {
-			this.volume = data.volume
-			this.setVariableValues({
-				volume: this.volume,
-			})
-		}
-		if ('outputDevice' in data) {
-			this.outputDevice = data.outputDevice
-			this.setVariableValues({
-				output_audio_device_name: this.outputDevice,
-			})
-		}
-
-		this.checkFeedbacks('muted')
 	}
 
-	async messageReceivedFromWebSocket(event) {
-		if (event && event.data) {
-			let msgValue = null
-			let textData = ''
-
-			try {
-				if (event.data instanceof Blob) {
-					textData = await event.data.text()
-				} else {
-					textData = event.data
-				}
-
-				if (textData.trim()) {
-					msgValue = JSON.parse(textData)
-
-					this.parseStateObject(msgValue)
-				} else {
-					console.error('Received empty or invalid JSON string.')
-				}
-			} catch (e) {
-				console.error('Error parsing JSON:', e)
-				console.error('Raw text data:', textData)
-			}
-		} else {
-			console.error('Received event with no data:', event)
+	messageReceived(text) {
+		if (!text.trim()) return
+		try {
+			this.parseStateObject(JSON.parse(text))
+		} catch {
+			this.log('debug', `Ignored a message that is not JSON: ${text.slice(0, 200)}`)
 		}
 	}
 
@@ -255,4 +245,4 @@ class HDMIVideoWallProcessor extends InstanceBase {
 	}
 }
 
-runEntrypoint(HDMIVideoWallProcessor, [])
+runEntrypoint(RemoteVolumeInstance, [])

@@ -1,22 +1,18 @@
-## UTS Remote Volume Module
+## Remote Volume
 
-This module is for controlling the Ultimate Technology Solutions Remote Volume application. This allows you to control the volume of PCs in the network by Companion.
+Controls the volume of Windows PCs from Companion: the master volume and the volume of each application (the same apps as the Windows Volume Mixer).
 
-For this module to work, a helper application must be installed on all PCs that are to be remote-controlled. This helper application enables communication between the PC and the Companion instance.
+**On each PC to control**, run `RemoteVolume.exe` (native, under 1 MB, about 3 MB of memory). It sits in the taskbar notification area; its menu shows the address to use (`ws://IP:2501`), the number of connected clients, and lets you start it with Windows. Allow TCP port 2501 through the Windows firewall on that PC.
 
-You can download the latest release of the helper application, called [Remote Volume](https://github.com/Mngnt/remote-volume/releases/latest) from its GitHub releases page. Per-application volume needs version 1.2.0 or later. The link will always get you to the latest version.
+**In Companion**, add one connection per PC with that PC's IP address and port 2501. With **Reconnect** on, a dropped connection is retried after 0.5 s, then up to every 5 s; a PC that is switched off or unplugged is detected within 10 s.
 
-- For Windows: Download and install the .exe file.
-- For OSX: Download the corresponding .dmg file (x64 for Intel processors or ARM for Apple M Processors.), open the .dmg and drag&drop the app into your applications folder.
-- For Linux: Download and install the .deb file
+### Steps of 1, 5 or 10
 
-After the Remote Volume application is installed, make sure that the application is running in the background, to ensure that Companion can connect to the application.
-
-In the module configuration, simply enter the IP address of the PC which is running the Remote Volume software and make sure that the 'port' setting in the module configuration matches the configured port in the Remote Volume application configuration window.
+Every increase/decrease action accepts any step from 1 to 99. The presets come with ±1, ±5 and ±10 buttons, fixed levels (0, 25, 50, 75, 100 %) and **dial presets** for Stream Deck + and other rotary encoders: turn for ±1, ±2 or ±5 per detent, press to toggle mute. A fast turn is applied step by step without lag.
 
 ### Per-application volume
 
-Remote Volume 1.2.0 and later can also control the volume of single applications, such as Spotify or a browser, the same way as the Windows Volume Mixer. This works on Windows and on Linux (PulseAudio or PipeWire). macOS has no per-application volume, so these actions log an error there. Older versions do not support them.
+Remote Volume can also control the volume of single applications, such as Spotify or a browser, the same way as the Windows Volume Mixer. This works on Windows and on Linux (PulseAudio or PipeWire). macOS has no per-application volume, so these actions log an error there.
 
 An app with several audio streams (e.g. a browser) is controlled as one. An app's volume is its own level in the mixer, relative to the master volume.
 
@@ -57,4 +53,9 @@ Every app seen since the module started, and every app named in an action or fee
 
 **Presets**
 
-The **App Volume** category has a Refresh app list button, and +10%, -10% and Toggle Mute buttons for every known app. Until an app is known, it shows an example set for Spotify. You can change the app of a placed button in its action options.
+- **Master volume**: ±1, ±5, ±10, fixed levels, toggle mute (red when muted) and a display of the output device and volume.
+- **Master volume (dial)**: rotary presets with ±1, ±2 or ±5 per detent, press to mute.
+- **App: <name>**, one category per known app: the same buttons and dials for that app, a status key (green while it plays, grey while it isn't running, red when muted).
+- **Apps**: Refresh app list.
+
+Until an app is known, an example set for Spotify is shown. You can change the app of a placed button in its action options.

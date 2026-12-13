@@ -7,7 +7,7 @@ export const ConfigFields = [
 		width: 12,
 		label: 'Information',
 		value:
-			'This module requires a small helper application running on the machine you want to control. Please read the module documentation.',
+			'Remote Volume must be running on the PC to control (icon in the Windows taskbar). Enter the IP address of that PC; its menu shows it as ws://IP:port.',
 	},
 	{
 		type: 'textinput',
@@ -22,15 +22,16 @@ export const ConfigFields = [
 		type: 'number',
 		id: 'targetPort',
 		label: 'Port',
-		default: '2501',
+		default: 2501,
+		min: 1,
+		max: 65535,
 		width: 6,
-		regex: Regex.PORT,
 	},
 	{
 		type: 'checkbox',
 		id: 'reconnect',
 		label: 'Reconnect',
-		tooltip: 'Reconnect on WebSocket error (after 5 secs)',
+		tooltip: 'Reconnect automatically when the connection drops (after 0.5 s, then up to every 5 s)',
 		width: 6,
 		default: true,
 	},

@@ -21,7 +21,7 @@ export function getActionDefinitions(self) {
 		},
 		increaseVolume: {
 			name: 'Increase Volume',
-			description: 'Set the absolute volume level',
+			description: 'Raise the master volume by 1-99 points (use 1 for fine control)',
 			options: [
 				{
 					type: 'number',
@@ -38,7 +38,7 @@ export function getActionDefinitions(self) {
 		},
 		decreaseVolume: {
 			name: 'Decrease Volume',
-			description: 'Set the absolute volume level',
+			description: 'Lower the master volume by 1-99 points (use 1 for fine control)',
 			options: [
 				{
 					type: 'number',
@@ -84,7 +84,7 @@ export function getActionDefinitions(self) {
 		},
 		getState: {
 			name: 'Get latest Data',
-			description: 'Retrieve the latest information manually if polling is disabled',
+			description: 'Ask Remote Volume for the current master volume, mute state and output device',
 			options: [],
 			callback: async (action) => {
 				self.getState()
