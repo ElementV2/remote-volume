@@ -10,7 +10,6 @@ use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Icon, Window, WindowBuilder, WindowId};
-use tray_icon::menu::MenuEvent;
 use tray_icon::{Rect, TrayIconEvent};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
@@ -29,7 +28,6 @@ const REOPEN_GUARD: Duration = Duration::from_millis(300);
 
 pub enum UserEvent {
 	Tray(TrayIconEvent),
-	Menu(MenuEvent),
 	/// A second launch of the app.
 	Show,
 	Ipc(String),

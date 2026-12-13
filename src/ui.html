@@ -47,6 +47,8 @@ code{flex:1;min-width:0;font-family:ui-monospace,"Cascadia Mono",Consolas,monosp
 .foot{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px}
 .link{height:28px;padding:0 8px;margin-right:-8px;border:none;border-radius:7px;background:transparent;font-size:13px;color:var(--redText);cursor:pointer}
 .link:hover{background:var(--hover)}
+.small{border:none;background:none;padding:0;font-size:12px;color:var(--sub);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.small:hover{color:var(--text)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -82,7 +84,7 @@ code{flex:1;min-width:0;font-family:ui-monospace,"Cascadia Mono",Consolas,monosp
 	</div>
 
 	<div class="foot">
-		<span class="sub" id="version"></span>
+		<span class="sub"><span id="version"></span> · <button class="small" id="folder">Journal</button></span>
 		<button class="link" id="quit">Quitter</button>
 	</div>
 </div>
@@ -134,6 +136,7 @@ $('#autostart').addEventListener('click', (e) => {
 	host('autostart', { value: v });
 });
 $('#quit').addEventListener('click', () => host('quit'));
+$('#folder').addEventListener('click', () => host('folder'));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') host('close'); });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 

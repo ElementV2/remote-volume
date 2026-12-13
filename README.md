@@ -23,8 +23,8 @@ Windows 10 ou 11 (x64). Le panneau utilise WebView2, déjà présent sur Windows
 
 C'est un **agent** : il tourne en fond sur chaque PC et fait le lien avec Companion, où se règle le son. Il vit dans la zone de notification :
 
-- **clic** : un petit panneau (comme le volume de Windows) avec l'adresse à donner à Companion et un bouton « Copier », les connexions en cours et leur latence, l'état du pare-feu (avec « Autoriser » s'il bloque) et « Lancer au démarrage de Windows » ;
-- **clic droit** : menu (suivi des changements, dossier des réglages et du journal, quitter).
+- **clic (gauche ou droit)** : un petit panneau (comme le volume de Windows) avec l'adresse à donner à Companion et un bouton « Copier », les connexions en cours et leur latence, l'état du pare-feu (avec « Autoriser » s'il bloque) et « Lancer au démarrage de Windows » ;
+- en bas du panneau : « Journal » ouvre le dossier des réglages et du journal, « Quitter » arrête l'agent.
 
 Relancer le `.exe` ouvre le panneau de la copie déjà lancée. Réglages et journal : `%APPDATA%\RemoteVolumeNative\`.
 

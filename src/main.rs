@@ -22,7 +22,6 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use ui::UserEvent;
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
@@ -144,42 +143,10 @@ fn main() {
 		TrayIconEvent::set_event_handler(Some(move |e| {
 			let _ = proxy.send_event(UserEvent::Tray(e));
 		}));
-		let proxy = event_loop.create_proxy();
-		MenuEvent::set_event_handler(Some(Arc::new(move |e| {
-			let _ = proxy.send_event(UserEvent::Menu(e));
-		})));
 	}
 
-	// --- tray icon: click = panel (like the Windows sound flyout), right click = this menu ---
-	let open = MenuItem::new("Ouvrir Remote Volume…", true, None);
-	let address = MenuItem::new(format!("ws://{}:{port}", ui::local_ip()), false, None);
-	let status = MenuItem::new(status_text(0), false, None);
-	let polling = CheckMenuItem::new(
-		"Suivre les changements faits sur ce PC",
-		true,
-		shared.lock().unwrap().polling.enabled,
-		None,
-	);
-	let autostart = CheckMenuItem::new("Lancer au démarrage de Windows", true, config::autostart_enabled(), None);
-	let folder = MenuItem::new("Ouvrir le dossier (réglages et journal)", true, None);
-	let quit = MenuItem::new("Quitter", true, None);
-	let menu = Menu::new();
-	let _ = menu.append_items(&[
-		&open,
-		&PredefinedMenuItem::separator(),
-		&address,
-		&status,
-		&PredefinedMenuItem::separator(),
-		&polling,
-		&autostart,
-		&folder,
-		&PredefinedMenuItem::separator(),
-		&quit,
-	]);
-	let mut builder = TrayIconBuilder::new()
-		.with_menu(Box::new(menu))
-		.with_menu_on_left_click(false)
-		.with_tooltip(format!("Remote Volume – port {port}"));
+	// --- tray icon: left or right click opens the panel (no native menu: it would not match the panel) ---
+	let mut builder = TrayIconBuilder::new().with_tooltip(format!("Remote Volume – port {port}"));
 	if let Ok(icon) = Icon::from_resource(1, Some((32, 32))) {
 		builder = builder.with_icon(icon);
 	}
@@ -197,35 +164,16 @@ fn main() {
 				if n != shown_clients {
 					shown_clients = n;
 					let text = status_text(n);
-					status.set_text(&text);
 					let _ = tray.set_tooltip(Some(format!("Remote Volume – port {port} – {text}")));
 				}
 			}
 			Event::UserEvent(UserEvent::Tray(TrayIconEvent::Click {
-				button: MouseButton::Left,
+				button: MouseButton::Left | MouseButton::Right,
 				button_state: MouseButtonState::Up,
 				rect,
 				..
 			})) => panel.toggle(target, Some(rect)),
 			Event::UserEvent(UserEvent::Show) => panel.show(target, tray.rect()),
-			Event::UserEvent(UserEvent::Menu(e)) => {
-				if e.id == quit.id() {
-					info!("Quit chosen from the menu");
-					*control_flow = ControlFlow::Exit;
-				} else if e.id == open.id() {
-					panel.show(target, tray.rect());
-				} else if e.id == polling.id() {
-					set_polling(&shared, polling.is_checked());
-				} else if e.id == autostart.id() {
-					let enabled = autostart.is_checked();
-					if let Err(err) = config::set_autostart(enabled) {
-						error!("Cannot change autostart: {err}");
-						autostart.set_checked(!enabled);
-					}
-				} else if e.id == folder.id() {
-					ui::open_path(&config::dir());
-				}
-			}
 			Event::UserEvent(UserEvent::Ipc(message)) => {
 				let Ok(msg) = serde_json::from_str::<serde_json::Value>(&message) else { return };
 				match msg["cmd"].as_str().unwrap_or("") {
@@ -236,11 +184,14 @@ fn main() {
 					"height" => panel.set_height(msg["value"].as_f64().unwrap_or(0.0)),
 					"close" => panel.close(),
 					"log" => info!("Panel: {}", msg["message"].as_str().unwrap_or("")),
+					"folder" => {
+						panel.close();
+						ui::open_path(&config::dir());
+					}
 					"autostart" => {
 						let value = msg["value"].as_bool().unwrap_or(false);
-						match config::set_autostart(value) {
-							Ok(()) => autostart.set_checked(value),
-							Err(err) => error!("Cannot change autostart: {err}"),
+						if let Err(err) = config::set_autostart(value) {
+							error!("Cannot change autostart: {err}");
 						}
 						panel.send_info(&info_json(port, &clients));
 					}
@@ -276,13 +227,6 @@ fn main() {
 			_ => {}
 		}
 	});
-}
-
-fn set_polling(shared: &Arc<Mutex<config::Config>>, enabled: bool) {
-	let mut config = shared.lock().unwrap();
-	config.polling.enabled = enabled;
-	config.save();
-	info!("Polling {}", if enabled { "enabled" } else { "disabled" });
 }
 
 /// What the panel shows: the address for Companion, who is connected, firewall and autostart.
