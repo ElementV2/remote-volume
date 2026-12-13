@@ -12,32 +12,17 @@ const RUN_VALUE: &str = "RemoteVolume";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Polling {
-	/// Pick up changes made on the PC itself (keyboard, Windows mixer, apps starting), through
-	/// Windows notifications. The name is kept from the Electron version's polling setting.
-	pub enabled: bool,
-}
-
-impl Default for Polling {
-	fn default() -> Self {
-		Self { enabled: true }
-	}
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(default)]
 pub struct Config {
 	pub port: u16,
-	pub polling: Polling,
 	/// Also log every message received and sent.
 	pub verbose: bool,
-	/// The user said no to the firewall question at launch: don't ask again (the window still offers it).
+	/// The user said no to the firewall question at launch: don't ask again (the panel still offers it).
 	pub firewall_declined: bool,
 }
 
 impl Default for Config {
 	fn default() -> Self {
-		Self { port: DEFAULT_PORT, polling: Polling::default(), verbose: false, firewall_declined: false }
+		Self { port: DEFAULT_PORT, verbose: false, firewall_declined: false }
 	}
 }
 

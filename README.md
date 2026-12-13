@@ -32,7 +32,7 @@ Relancer le `.exe` ouvre le panneau de la copie déjà lancée. Réglages et jou
 
 Testé en conditions réelles avec Companion :
 
-Les changements faits sur le PC lui-même arrivent par les **notifications de Windows** (volume, mute, sorties audio, applis qui ouvrent du son, processus qui se terminent), sans relecture permanente ; une relecture de sécurité a lieu toutes les 5 s. Interrupteur « Suivre les changements faits sur ce PC ».
+Les changements faits sur le PC lui-même arrivent par les **notifications de Windows** (volume, mute, sorties audio, applis qui ouvrent du son, processus qui se terminent), sans relecture permanente ; une relecture de sécurité a lieu toutes les 5 s.
 
 | Situation | Résultat |
 |---|---|

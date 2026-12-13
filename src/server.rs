@@ -3,7 +3,6 @@
 
 use crate::apps::Session;
 use crate::audio::{Audio, Master};
-use crate::config::Config;
 use crate::protocol::{Backend, Protocol, Refresh};
 use crate::watch::{Change, Watcher};
 use crate::{debug, error, info, warn};
@@ -243,32 +242,24 @@ impl Worker {
 		error!("Audio state is still unreadable; polling and actions will keep trying.");
 	}
 
-	fn run(mut self, requests: Receiver<WorkerRequest>, config: Arc<Mutex<Config>>) {
+	fn run(mut self, requests: Receiver<WorkerRequest>) {
+		// Changes made on the PC itself always reach clients: Windows notifications, plus a slow
+		// safety poll in case one is missed.
+		self.rewire();
+		self.poll();
+		info!("Following changes made on this PC (Windows notifications)");
 		let mut next_poll = Instant::now() + SAFETY_POLL;
 		let mut last_tick = SystemTime::now();
 		loop {
-			// "Suivre les changements faits sur ce PC": Windows notifications plus a slow safety poll.
-			let follow = config.lock().unwrap().polling.enabled;
-			if follow && !self.watcher.active() {
-				self.rewire();
-				self.poll();
-				info!("Following changes made on this PC (Windows notifications)");
-			} else if !follow && self.watcher.active() {
-				self.watcher.unwire();
-				info!("No longer following changes made on this PC");
-			}
-			if self.watcher.active() && self.wired != self.protocol.backend.1 {
+			if self.wired != self.protocol.backend.1 {
 				self.rewire(); // the backend was reset after an error
 			}
 
 			let now = Instant::now();
-			let mut wait = TICK;
-			if follow {
-				wait = wait.min(next_poll.saturating_duration_since(now));
-			}
-			if let Some(due) = self.due {
-				wait = wait.min(due.saturating_duration_since(now));
-			}
+			let wait = match self.due {
+				Some(due) => TICK.min(next_poll.saturating_duration_since(now)).min(due.saturating_duration_since(now)),
+				None => TICK.min(next_poll.saturating_duration_since(now)),
+			};
 			match requests.recv_timeout(wait) {
 				Ok(request) => {
 					// Actions run one at a time, in order. The refresh waits until no more are queued,
@@ -294,7 +285,7 @@ impl Worker {
 			if self.due.is_some_and(|due| Instant::now() >= due) {
 				self.apply_changes();
 			}
-			if follow && Instant::now() >= next_poll {
+			if Instant::now() >= next_poll {
 				let (_, apps_changed) = self.poll_apps_changed();
 				if apps_changed {
 					debug!("Safety poll found a change the notifications missed");
@@ -307,7 +298,7 @@ impl Worker {
 }
 
 /// Starts the worker thread. Audio is opened there because COM objects belong to their thread.
-pub fn start_worker(requests: Receiver<WorkerRequest>, broadcast: broadcast::Sender<Arc<str>>, config: Arc<Mutex<Config>>) {
+pub fn start_worker(requests: Receiver<WorkerRequest>, broadcast: broadcast::Sender<Arc<str>>) {
 	std::thread::Builder::new()
 		.name("audio".into())
 		.spawn(move || {
@@ -332,7 +323,7 @@ pub fn start_worker(requests: Receiver<WorkerRequest>, broadcast: broadcast::Sen
 				pending: Change::default(),
 				due: None,
 			};
-			worker.run(requests, config);
+			worker.run(requests);
 		})
 		.expect("audio thread");
 }

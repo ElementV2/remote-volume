@@ -112,7 +112,7 @@ fn main() {
 	watch::init(requests_tx.clone());
 	let (broadcast, _) = tokio::sync::broadcast::channel(256);
 
-	server::start_worker(requests_rx, broadcast.clone(), shared.clone());
+	server::start_worker(requests_rx, broadcast.clone());
 	{
 		let clients = clients.clone();
 		std::thread::Builder::new()
