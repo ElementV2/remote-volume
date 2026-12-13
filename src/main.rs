@@ -1,9 +1,9 @@
 // Remote Volume: controls the Windows volume (master and per application) over a WebSocket,
 // for Bitfocus Companion. A native rewrite of the Electron app with the same protocol.
 //
-// Threads: the main thread runs the tray icon and the windows (tao event loop), "audio" owns Core
-// Audio and the protocol, "websocket" serves clients. The windows are WebView2 pages created only
-// while they are open, so the app stays at a few MB the rest of the time.
+// Threads: the main thread runs the tray icon and its panel (tao event loop), "audio" owns Core
+// Audio and the protocol, "websocket" serves clients. The panel is a WebView2 page created only
+// while it is open, so the app stays at a few MB the rest of the time.
 
 #![windows_subsystem = "windows"]
 
@@ -24,7 +24,7 @@ use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use ui::{Kind, UserEvent};
+use ui::UserEvent;
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows::Win32::System::Threading::{
 	CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent, WaitForSingleObject,
@@ -150,7 +150,7 @@ fn main() {
 		})));
 	}
 
-	// --- tray icon: left click = panel (like the Windows sound flyout), right click = this menu ---
+	// --- tray icon: click = panel (like the Windows sound flyout), right click = this menu ---
 	let open = MenuItem::new("Ouvrir Remote Volume…", true, None);
 	let address = MenuItem::new(format!("ws://{}:{port}", ui::local_ip()), false, None);
 	let status = MenuItem::new(status_text(0), false, None);
@@ -185,7 +185,7 @@ fn main() {
 	}
 	let tray = builder.build().expect("tray icon");
 
-	let mut windows = ui::Windows::new(event_loop.create_proxy(), port);
+	let mut panel = ui::Panel::new(event_loop.create_proxy());
 	let mut shown_clients = usize::MAX;
 	let tick = Duration::from_secs(2);
 
@@ -206,14 +206,14 @@ fn main() {
 				button_state: MouseButtonState::Up,
 				rect,
 				..
-			})) => windows.toggle_panel(target, rect),
-			Event::UserEvent(UserEvent::Show) => windows.open_main(target),
+			})) => panel.toggle(target, Some(rect)),
+			Event::UserEvent(UserEvent::Show) => panel.show(target, tray.rect()),
 			Event::UserEvent(UserEvent::Menu(e)) => {
 				if e.id == quit.id() {
 					info!("Quit chosen from the menu");
 					*control_flow = ControlFlow::Exit;
 				} else if e.id == open.id() {
-					windows.open_main(target);
+					panel.show(target, tray.rect());
 				} else if e.id == polling.id() {
 					set_polling(&shared, polling.is_checked());
 				} else if e.id == autostart.id() {
@@ -226,12 +226,23 @@ fn main() {
 					ui::open_path(&config::dir());
 				}
 			}
-			Event::UserEvent(UserEvent::Ipc(kind, message)) => {
+			Event::UserEvent(UserEvent::Ipc(message)) => {
 				let Ok(msg) = serde_json::from_str::<serde_json::Value>(&message) else { return };
 				match msg["cmd"].as_str().unwrap_or("") {
 					"info" => {
 						firewall::refresh_soon(port);
-						windows.send_info(kind, &info_json(port, &shared, &clients));
+						panel.send_info(&info_json(port, &clients));
+					}
+					"height" => panel.set_height(msg["value"].as_f64().unwrap_or(0.0)),
+					"close" => panel.close(),
+					"log" => info!("Panel: {}", msg["message"].as_str().unwrap_or("")),
+					"autostart" => {
+						let value = msg["value"].as_bool().unwrap_or(false);
+						match config::set_autostart(value) {
+							Ok(()) => autostart.set_checked(value),
+							Err(err) => error!("Cannot change autostart: {err}"),
+						}
+						panel.send_info(&info_json(port, &clients));
 					}
 					"firewall" => {
 						if !firewall::busy() {
@@ -247,73 +258,20 @@ fn main() {
 							});
 						}
 					}
-					"log" => info!("Window ({kind:?}): {}", msg["message"].as_str().unwrap_or("")),
-					"drag" => windows.drag(kind),
-					"close" => windows.close(kind),
-					"minimize" => windows.minimize(kind),
-					"maximize" => windows.toggle_maximize(kind),
-					"height" => windows.set_panel_height(msg["value"].as_f64().unwrap_or(0.0)),
-					"openMain" => {
-						windows.close(Kind::Panel);
-						windows.open_main(target);
-					}
-					"openFolder" => {
-						windows.close(Kind::Panel);
-						ui::open_path(&config::dir());
-					}
 					"quit" => {
 						info!("Quit chosen from the panel");
-						*control_flow = ControlFlow::Exit;
-					}
-					"set" => {
-						let value = msg["value"].as_bool().unwrap_or(false);
-						match msg["key"].as_str() {
-							Some("polling") => {
-								set_polling(&shared, value);
-								polling.set_checked(value);
-							}
-							Some("autostart") => match config::set_autostart(value) {
-								Ok(()) => autostart.set_checked(value),
-								Err(err) => error!("Cannot change autostart: {err}"),
-							},
-							_ => {}
-						}
-						windows.send_info(kind, &info_json(port, &shared, &clients));
-					}
-					"port" => {
-						if let Some(p) = msg["value"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0) {
-							let mut config = shared.lock().unwrap();
-							config.port = p;
-							config.save();
-							info!("Port set to {p} (used after a restart)");
-						}
-						windows.send_info(kind, &info_json(port, &shared, &clients));
-					}
-					"restart" => {
-						info!("Restarting to apply the new port");
-						if let Ok(exe) = std::env::current_exe() {
-							let _ = std::process::Command::new(exe).arg("--restart").spawn();
-						}
 						*control_flow = ControlFlow::Exit;
 					}
 					_ => {}
 				}
 			}
-			Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. } => {
-				if let Some(kind) = windows.kind_of(window_id) {
-					windows.close(kind);
-				}
-			}
-			Event::WindowEvent { window_id, event: WindowEvent::Focused(false), .. } => {
-				// The panel behaves like a menu: it goes away as soon as something else is clicked.
-				if windows.kind_of(window_id) == Some(Kind::Panel) {
-					windows.panel_lost_focus();
-				}
+			Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. } if panel.is(window_id) => panel.close(),
+			Event::WindowEvent { window_id, event: WindowEvent::Focused(false), .. } if panel.is(window_id) => {
+				panel.lost_focus()
 			}
 			Event::LoopDestroyed => {
 				info!("Quitting");
-				windows.close(Kind::Panel);
-				windows.close(Kind::Main);
+				panel.close();
 			}
 			_ => {}
 		}
@@ -327,9 +285,8 @@ fn set_polling(shared: &Arc<Mutex<config::Config>>, enabled: bool) {
 	info!("Polling {}", if enabled { "enabled" } else { "disabled" });
 }
 
-/// What the window shows about the app itself; the audio state comes over the WebSocket.
-fn info_json(port: u16, shared: &Arc<Mutex<config::Config>>, clients: &Clients) -> String {
-	let config = shared.lock().unwrap().clone();
+/// What the panel shows: the address for Companion, who is connected, firewall and autostart.
+fn info_json(port: u16, clients: &Clients) -> String {
 	let ip = ui::local_ip();
 	let list: Vec<_> = clients
 		.list()
@@ -343,21 +300,19 @@ fn info_json(port: u16, shared: &Arc<Mutex<config::Config>>, clients: &Clients) 
 			})
 		})
 		.collect();
+	let firewall = if firewall::busy() {
+		"busy"
+	} else {
+		match firewall::state() {
+			firewall::State::Allowed => "allowed",
+			firewall::State::Missing => "missing",
+			firewall::State::Unknown => "unknown",
+		}
+	};
 	serde_json::json!({
 		"address": format!("ws://{ip}:{port}"),
-		"ip": ip,
-		"port": port,
-		"configPort": config.port,
-		"restartNeeded": config.port != port,
 		"autostart": config::autostart_enabled(),
-		"polling": config.polling.enabled,
-		"firewall": if firewall::busy() { "busy" } else {
-			match firewall::state() {
-				firewall::State::Allowed => "allowed",
-				firewall::State::Missing => "missing",
-				firewall::State::Unknown => "unknown",
-			}
-		},
+		"firewall": firewall,
 		"clients": list,
 	})
 	.to_string()

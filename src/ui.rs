@@ -1,7 +1,8 @@
-// The window and the tray panel: WebView2 pages (src/ui.html) in frameless windows. They exist
-// only while open; closing one destroys its WebView2 so the app falls back to a few MB.
-// The page gets the audio state from the WebSocket server like any client, and the rest
-// (address, clients, settings) over IPC from here.
+// The tray panel: a small WebView2 page (src/ui.html) in a frameless window above the tray icon,
+// like the Windows sound flyout. It exists only while open; closing it destroys the WebView2, so
+// the app falls back to a few MB. It shows what an agent needs: the address to give Companion,
+// who is connected, the firewall state and "start with Windows". Everything it shows comes from
+// here over IPC.
 
 use crate::{config, error};
 use std::time::{Duration, Instant};
@@ -22,22 +23,16 @@ use winreg::enums::HKEY_CURRENT_USER;
 use wry::{WebContext, WebView, WebViewBuilder};
 
 const HTML: &str = include_str!("ui.html");
-const PANEL_WIDTH: f64 = 340.0;
+const WIDTH: f64 = 320.0;
 /// A tray click that arrives this soon after the panel closed is the click that closed it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Kind {
-	Main,
-	Panel,
-}
 
 pub enum UserEvent {
 	Tray(TrayIconEvent),
 	Menu(MenuEvent),
 	/// A second launch of the app.
 	Show,
-	Ipc(Kind, String),
+	Ipc(String),
 }
 
 struct Open {
@@ -46,15 +41,13 @@ struct Open {
 	window: Window,
 }
 
-pub struct Windows {
+pub struct Panel {
 	proxy: EventLoopProxy<UserEvent>,
-	port: u16,
 	context: WebContext,
-	main: Option<Open>,
-	panel: Option<Open>,
-	panel_anchor: Option<Rect>,
-	panel_closed_at: Option<Instant>,
-	panel_opened_at: Option<Instant>,
+	open: Option<Open>,
+	anchor: Option<Rect>,
+	opened_at: Option<Instant>,
+	closed_at: Option<Instant>,
 }
 
 /// The PC's address on the LAN (no packet is sent).
@@ -97,123 +90,96 @@ fn round_corners(window: &Window) {
 	}
 }
 
-impl Windows {
-	pub fn new(proxy: EventLoopProxy<UserEvent>, port: u16) -> Self {
+impl Panel {
+	pub fn new(proxy: EventLoopProxy<UserEvent>) -> Self {
 		Self {
 			proxy,
-			port,
 			context: WebContext::new(Some(config::dir().join("webview"))),
-			main: None,
-			panel: None,
-			panel_anchor: None,
-			panel_closed_at: None,
-			panel_opened_at: None,
+			open: None,
+			anchor: None,
+			opened_at: None,
+			closed_at: None,
 		}
 	}
 
-	fn get(&self, kind: Kind) -> Option<&Open> {
-		match kind {
-			Kind::Main => self.main.as_ref(),
-			Kind::Panel => self.panel.as_ref(),
-		}
-	}
-
-	pub fn kind_of(&self, id: WindowId) -> Option<Kind> {
-		if self.main.as_ref().is_some_and(|o| o.window.id() == id) {
-			Some(Kind::Main)
-		} else if self.panel.as_ref().is_some_and(|o| o.window.id() == id) {
-			Some(Kind::Panel)
-		} else {
-			None
-		}
-	}
-
-	fn build(&mut self, target: &EventLoopWindowTarget<UserEvent>, kind: Kind, size: LogicalSize<f64>) -> Option<Open> {
-		let mut builder = WindowBuilder::new()
-			.with_title("Remote Volume")
-			.with_inner_size(size)
-			.with_decorations(false)
-			.with_undecorated_shadow(true)
-			.with_visible(false)
-			.with_window_icon(Icon::from_resource(1, None).ok());
-		builder = match kind {
-			Kind::Main => builder.with_min_inner_size(LogicalSize::new(720.0, 520.0)),
-			Kind::Panel => builder.with_resizable(false).with_always_on_top(true).with_skip_taskbar(true),
-		};
-		let window = builder.build(target).map_err(|e| error!("Cannot create the window: {e}")).ok()?;
-		round_corners(&window);
-
-		let mode = if kind == Kind::Main { "main" } else { "panel" };
-		let init = format!(
-			"window.__RV={{mode:'{mode}',port:{},version:'{}'}};",
-			self.port,
-			env!("CARGO_PKG_VERSION")
-		);
-		let proxy = self.proxy.clone();
-		let background = if dark_mode() { (30, 30, 32, 255) } else { (255, 255, 255, 255) };
-		let webview = WebViewBuilder::new_with_web_context(&mut self.context)
-			.with_html(HTML)
-			.with_initialization_script(init)
-			.with_background_color(background)
-			.with_devtools(cfg!(debug_assertions))
-			.with_ipc_handler(move |request| {
-				let _ = proxy.send_event(UserEvent::Ipc(kind, request.into_body()));
-			})
-			.build(&window)
-			.map_err(|e| error!("Cannot create the page (is WebView2 installed?): {e}"))
-			.ok()?;
-		Some(Open { webview, window })
-	}
-
-	pub fn open_main(&mut self, target: &EventLoopWindowTarget<UserEvent>) {
-		if let Some(open) = &self.main {
-			open.window.set_minimized(false);
-			open.window.set_visible(true);
-			open.window.set_focus();
-			return;
-		}
-		let Some(open) = self.build(target, Kind::Main, LogicalSize::new(900.0, 640.0)) else { return };
-		if let Some(monitor) = open.window.current_monitor() {
-			let (m, size) = (monitor.position(), monitor.size());
-			let outer = open.window.outer_size();
-			open.window.set_outer_position(PhysicalPosition::new(
-				m.x + (size.width as i32 - outer.width as i32) / 2,
-				m.y + (size.height as i32 - outer.height as i32) / 2,
-			));
-		}
-		open.window.set_visible(true);
-		open.window.set_focus();
-		self.main = Some(open);
+	pub fn is(&self, id: WindowId) -> bool {
+		self.open.as_ref().is_some_and(|o| o.window.id() == id)
 	}
 
 	/// A click on the tray icon. A double click is not a separate gesture: its second click
 	/// (and the focus it takes from the panel) is ignored, so the panel just stays open.
-	pub fn toggle_panel(&mut self, target: &EventLoopWindowTarget<UserEvent>, anchor: Rect) {
-		if let Some(open) = &self.panel {
-			if self.panel_opened_at.is_some_and(|t| t.elapsed() < double_click_time()) {
+	pub fn toggle(&mut self, target: &EventLoopWindowTarget<UserEvent>, anchor: Option<Rect>) {
+		if let Some(open) = &self.open {
+			if self.opened_at.is_some_and(|t| t.elapsed() < double_click_time()) {
 				open.window.set_focus();
 			} else {
-				self.close(Kind::Panel);
+				self.close();
 			}
 			return;
 		}
-		if self.panel_closed_at.is_some_and(|t| t.elapsed() < REOPEN_GUARD) {
+		if self.closed_at.is_some_and(|t| t.elapsed() < REOPEN_GUARD) {
 			return;
 		}
-		let Some(open) = self.build(target, Kind::Panel, LogicalSize::new(PANEL_WIDTH, 420.0)) else { return };
-		self.panel_anchor = Some(anchor);
-		self.panel = Some(open);
-		self.panel_opened_at = Some(Instant::now());
-		self.place_panel();
-		if let Some(open) = &self.panel {
+		self.show(target, anchor);
+	}
+
+	/// Opens the panel (or brings it forward), above the tray icon.
+	pub fn show(&mut self, target: &EventLoopWindowTarget<UserEvent>, anchor: Option<Rect>) {
+		if let Some(open) = &self.open {
+			open.window.set_focus();
+			return;
+		}
+		let window = match WindowBuilder::new()
+			.with_title("Remote Volume")
+			.with_inner_size(LogicalSize::new(WIDTH, 300.0))
+			.with_decorations(false)
+			.with_undecorated_shadow(true)
+			.with_resizable(false)
+			.with_always_on_top(true)
+			.with_skip_taskbar(true)
+			.with_visible(false)
+			.with_window_icon(Icon::from_resource(1, None).ok())
+			.build(target)
+		{
+			Ok(w) => w,
+			Err(e) => {
+				error!("Cannot create the panel: {e}");
+				return;
+			}
+		};
+		round_corners(&window);
+		let proxy = self.proxy.clone();
+		let background = if dark_mode() { (30, 30, 32, 255) } else { (255, 255, 255, 255) };
+		let webview = match WebViewBuilder::new_with_web_context(&mut self.context)
+			.with_html(HTML)
+			.with_initialization_script(format!("window.__RV={{version:'{}'}};", env!("CARGO_PKG_VERSION")))
+			.with_background_color(background)
+			.with_devtools(cfg!(debug_assertions))
+			.with_ipc_handler(move |request| {
+				let _ = proxy.send_event(UserEvent::Ipc(request.into_body()));
+			})
+			.build(&window)
+		{
+			Ok(w) => w,
+			Err(e) => {
+				error!("Cannot create the panel page (is WebView2 installed?): {e}");
+				return;
+			}
+		};
+		self.anchor = anchor;
+		self.open = Some(Open { webview, window });
+		self.opened_at = Some(Instant::now());
+		self.place();
+		if let Some(open) = &self.open {
 			open.window.set_visible(true);
 			open.window.set_focus();
 		}
 	}
 
-	/// Above the tray icon (or below it when the taskbar is at the top), kept on its screen.
-	fn place_panel(&self) {
-		let (Some(open), Some(anchor)) = (&self.panel, &self.panel_anchor) else { return };
+	/// Above the tray icon (below it when the taskbar is at the top), kept on its screen.
+	/// Without an icon position, in the bottom-right corner.
+	fn place(&self) {
+		let Some(open) = &self.open else { return };
 		let size = open.window.outer_size();
 		let (w, h) = (size.width as f64, size.height as f64);
 		let gap = 10.0 * open.window.scale_factor();
@@ -221,65 +187,50 @@ impl Windows {
 			Some(m) => (m.position().x as f64, m.position().y as f64, m.size().width as f64, m.size().height as f64),
 			None => (0.0, 0.0, 1920.0, 1080.0),
 		};
-		let center = anchor.position.x + anchor.size.width as f64 / 2.0;
-		let x = (center - w / 2.0).clamp(mx + gap, (mx + mw - w - gap).max(mx + gap));
-		let taskbar_on_top = anchor.position.y < my + mh / 2.0;
-		let y = if taskbar_on_top {
-			anchor.position.y + anchor.size.height as f64 + gap
-		} else {
-			anchor.position.y - h - gap
+		let (x, y) = match &self.anchor {
+			Some(anchor) => {
+				let center = anchor.position.x + anchor.size.width as f64 / 2.0;
+				let x = (center - w / 2.0).clamp(mx + gap, (mx + mw - w - gap).max(mx + gap));
+				let y = if anchor.position.y < my + mh / 2.0 {
+					anchor.position.y + anchor.size.height as f64 + gap
+				} else {
+					anchor.position.y - h - gap
+				};
+				(x, y)
+			}
+			None => (mx + mw - w - gap, my + mh - h - 60.0 * open.window.scale_factor()),
 		};
 		open.window.set_outer_position(PhysicalPosition::new(x, y.max(my)));
 	}
 
 	/// The page reports its height so the panel fits its content.
-	pub fn set_panel_height(&mut self, height: f64) {
+	pub fn set_height(&mut self, height: f64) {
 		if !(100.0..=1200.0).contains(&height) {
 			return;
 		}
-		if let Some(open) = &self.panel {
-			open.window.set_inner_size(LogicalSize::new(PANEL_WIDTH, height));
+		if let Some(open) = &self.open {
+			open.window.set_inner_size(LogicalSize::new(WIDTH, height));
 		}
-		self.place_panel();
+		self.place();
 	}
 
-	pub fn panel_lost_focus(&mut self) {
+	/// The panel behaves like a menu: it goes away as soon as something else is clicked.
+	pub fn lost_focus(&mut self) {
 		// The second click of a double click on the tray icon takes the focus: not a click elsewhere.
-		if self.panel_opened_at.is_some_and(|t| t.elapsed() < double_click_time()) {
+		if self.opened_at.is_some_and(|t| t.elapsed() < double_click_time()) {
 			return;
 		}
-		self.close(Kind::Panel);
-		self.panel_closed_at = Some(Instant::now());
+		self.close();
+		self.closed_at = Some(Instant::now());
 	}
 
-	pub fn close(&mut self, kind: Kind) {
-		match kind {
-			Kind::Main => self.main = None,
-			Kind::Panel => self.panel = None,
-		}
+	pub fn close(&mut self) {
+		self.open = None;
 	}
 
-	pub fn send_info(&self, kind: Kind, json: &str) {
-		if let Some(open) = self.get(kind) {
+	pub fn send_info(&self, json: &str) {
+		if let Some(open) = &self.open {
 			let _ = open.webview.evaluate_script(&format!("window.__info&&window.__info({json})"));
-		}
-	}
-
-	pub fn drag(&self, kind: Kind) {
-		if let Some(open) = self.get(kind) {
-			let _ = open.window.drag_window();
-		}
-	}
-
-	pub fn minimize(&self, kind: Kind) {
-		if let Some(open) = self.get(kind) {
-			open.window.set_minimized(true);
-		}
-	}
-
-	pub fn toggle_maximize(&self, kind: Kind) {
-		if let (Kind::Main, Some(open)) = (kind, self.get(kind)) {
-			open.window.set_maximized(!open.window.is_maximized());
 		}
 	}
 }

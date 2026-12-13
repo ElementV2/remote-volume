@@ -14,21 +14,19 @@ Réécriture native en Rust de [Remote Volume](https://github.com/ultimategmbh/r
 ## Installation
 
 1. Copier `RemoteVolume.exe` où vous voulez (par exemple `%LOCALAPPDATA%\Programs\Remote Volume Native\`) et le lancer.
-2. Au premier lancement, Remote Volume propose d'**autoriser le pare-feu Windows** : répondez « Oui » puis confirmez la demande de Windows. La règle n'admet que le réseau local, sur le port et le `.exe` de l'appli (tous types de réseau, car un réseau de régie est souvent classé « Public »). Inutile si Companion tourne sur le même PC ; sinon, la fenêtre de l'appli permet de le faire plus tard.
-3. Dans Companion, ajouter une connexion **Remote Volume** avec l'adresse IP du PC et le port 2501. L'adresse exacte est affichée dans la fenêtre de l'appli (« Copier »).
+2. Au premier lancement, Remote Volume propose d'**autoriser le pare-feu Windows** : répondez « Oui » puis confirmez la demande de Windows. La règle n'admet que le réseau local, sur le port et le `.exe` de l'appli (tous types de réseau, car un réseau de régie est souvent classé « Public »). Inutile si Companion tourne sur le même PC ; sinon, le panneau de l'appli permet de le faire plus tard.
+3. Dans Companion, ajouter une connexion **Remote Volume** avec l'adresse IP du PC et le port 2501. L'adresse exacte est affichée dans le panneau de l'appli (« Copier »). Le port se change dans `config.json`.
 
 Windows 10 ou 11 (x64). La fenêtre utilise WebView2, déjà présent sur Windows 11.
 
 ## Utilisation
 
-L'appli vit dans la zone de notification :
+C'est un **agent** : il tourne en fond sur chaque PC et fait le lien avec Companion, où se règle le son. Il vit dans la zone de notification :
 
-- **clic** : panneau rapide (volume général, mute de chaque appli), comme le volume de Windows ;
-- **clic droit** : menu (ouvrir la fenêtre, démarrage avec Windows, suivi des changements, dossier des réglages, quitter).
+- **clic** : un petit panneau (comme le volume de Windows) avec l'adresse à donner à Companion et un bouton « Copier », les connexions en cours et leur latence, l'état du pare-feu (avec « Autoriser » s'il bloque) et « Lancer au démarrage de Windows » ;
+- **clic droit** : menu (suivi des changements, dossier des réglages et du journal, quitter).
 
-La fenêtre complète (adresse, clients connectés et leur latence, pare-feu, réglages, mélangeur) s'ouvre depuis « Ouvrir Remote Volume… ».
-
-Relancer le `.exe` ouvre la fenêtre de la copie déjà lancée. Réglages et journal : `%APPDATA%\RemoteVolumeNative\`.
+Relancer le `.exe` ouvre le panneau de la copie déjà lancée. Réglages et journal : `%APPDATA%\RemoteVolumeNative\`.
 
 ## Comportement
 

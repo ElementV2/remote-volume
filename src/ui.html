@@ -5,418 +5,148 @@
 <title>Remote Volume</title>
 <style>
 :root{
-	--bg:#FFFFFF;--side:#F2F2F7;--card:#F7F7FA;--line:#E5E5EA;--hover:#E4E4EA;--sel:#DCDCE2;
-	--text:#1D1D1F;--sub:#6E6E73;--field:#FFFFFF;--fieldline:#D1D1D6;
-	--blue:#0A84FF;--blueText:#0066CC;--green:#34C759;--greenText:#1E7A34;--greenBg:#E8F8EC;
-	--red:#FF3B30;--redText:#C62828;--redBg:#FDECEC;--track:#D1D1D6;--shadow:0 12px 36px rgba(0,0,0,.2);
+	--bg:#FFFFFF;--card:#F2F2F7;--line:#E5E5EA;--hover:#E8E8ED;--text:#1D1D1F;--sub:#6E6E73;
+	--blue:#0A84FF;--green:#34C759;--greenText:#1E7A34;--orange:#FF9F0A;--orangeText:#A35F00;
+	--redText:#C62828;--redBg:#FDECEC;--track:#D1D1D6;
 }
 @media (prefers-color-scheme: dark){:root{
-	--bg:#1E1E20;--side:#2A2A2D;--card:#2A2A2D;--line:#3A3A3D;--hover:#38383C;--sel:#46464A;
-	--text:#F5F5F7;--sub:#A1A1A6;--field:#1E1E20;--fieldline:#48484A;
-	--blueText:#64B5FF;--greenText:#5FD97E;--greenBg:#1F3A26;--redText:#FF8A80;--redBg:#3D2222;--track:#48484A;
+	--bg:#1E1E20;--card:#2A2A2D;--line:#3A3A3D;--hover:#38383C;--text:#F5F5F7;--sub:#A1A1A6;
+	--greenText:#5FD97E;--orangeText:#FFB340;--redText:#FF8A80;--redBg:#3D2222;--track:#48484A;
 }}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+html,body{margin:0;background:var(--bg);color:var(--text);overflow:hidden;
 	font-family:-apple-system,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
 	font-size:14px;-webkit-font-smoothing:antialiased;user-select:none;cursor:default}
 button{font:inherit;color:inherit}
-h1,h2,p{margin:0}
-.sub{color:var(--sub)}
-input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:60px;height:28px;background:transparent;margin:0}
-input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--blue) var(--p,50%),var(--track) var(--p,50%))}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:10px;margin-top:-8px;background:#FFF;box-shadow:0 0.5px 1px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.18)}
-input[type=range].muted::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--sub) var(--p,50%),var(--track) var(--p,50%))}
-.icon{width:56px;height:56px;border-radius:14px;background:var(--blue);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;background:var(--greenBg);color:var(--greenText)}
-.pill.off{background:var(--redBg);color:var(--redText)}
-.dot{width:8px;height:8px;border-radius:4px;background:var(--green);flex-shrink:0}
-.off .dot,.dot.off{background:var(--red)}
-.section{display:flex;flex-direction:column;gap:8px}
-.label{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.3px;color:var(--sub)}
-.card{background:var(--card);border-radius:12px;overflow:hidden}
-.row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid var(--line);min-height:48px}
-.row:last-child{border-bottom:none}
-.grow{flex:1;min-width:0}
-.title{font-size:14px}
-.hint{font-size:12px;color:var(--sub);margin-top:1px}
-.btn{height:30px;padding:0 14px;border:none;border-radius:8px;background:var(--blue);color:#FFF;font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0}
-.btn:active{filter:brightness(.9)}
-.btn.ghost{background:var(--field);color:var(--text);border:1px solid var(--fieldline)}
-.mute{width:40px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:8px;border:1px solid var(--fieldline);background:var(--field);cursor:pointer}
-.mute.on{border-color:var(--red);background:var(--red);color:#FFF}
-.switch{position:relative;width:46px;height:28px;flex-shrink:0;border:none;border-radius:14px;padding:0;cursor:pointer;background:var(--track);transition:background .2s}
-.switch::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:12px;background:#FFF;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
-.switch[aria-checked=true]{background:var(--green)}
-.switch[aria-checked=true]::after{left:20px}
-.badge{width:32px;height:32px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#FFF;font-size:15px;font-weight:700}
-.val{width:46px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;flex-shrink:0}
-.field{width:78px;height:30px;border:1px solid var(--fieldline);border-radius:7px;background:var(--field);color:var(--text);text-align:center;font:inherit;user-select:text}
-.empty{padding:22px 16px;text-align:center;color:var(--sub);font-size:13px;line-height:1.5}
-code{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;user-select:text}
-/* window */
-.win{display:flex;height:100%}
-.side{width:210px;flex-shrink:0;background:var(--side);border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:4px}
-.lights{display:flex;gap:8px;padding:0 6px 18px}
-.light{width:12px;height:12px;border-radius:6px;border:none;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
-.light svg{opacity:0}.lights:hover .light svg{opacity:.7}
-.nav{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border:none;border-radius:8px;background:transparent;text-align:left;font-size:14px;font-weight:500;cursor:pointer}
-.nav:hover{background:var(--hover)}
-.nav[aria-current=page]{background:var(--sel);font-weight:600}
-.navicon{width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.main{flex:1;min-width:0;overflow-y:auto;padding:30px 32px 32px;display:flex;flex-direction:column;gap:22px}
-.drag{position:absolute;top:0;left:210px;right:0;height:26px}
-.head{display:flex;align-items:center;gap:16px}
-h1{font-size:24px;font-weight:700;letter-spacing:-.3px}
-/* panel */
+h1,p{margin:0}
 .panel{padding:14px;display:flex;flex-direction:column;gap:12px}
-.panel .icon{width:32px;height:32px;border-radius:8px}
-.panel .badge{width:26px;height:26px;border-radius:7px;font-size:13px}
-.prow{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 4px}
-.plist{max-height:264px;overflow-y:auto}
-.link{display:flex;align-items:center;height:34px;padding:0 8px;border:none;border-radius:7px;background:transparent;font-size:14px;text-align:left;cursor:pointer}
+.head{display:flex;align-items:center;gap:10px}
+.icon{width:36px;height:36px;border-radius:9px;background:var(--blue);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.grow{flex:1;min-width:0}
+.sub{color:var(--sub);font-size:12px}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:4px;flex-shrink:0}
+.ok{color:var(--greenText)}.ok .dot{background:var(--green)}
+.wait{color:var(--orangeText)}.wait .dot{background:var(--orange)}
+.card{background:var(--card);border-radius:10px;padding:10px 12px}
+.label{font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--sub);margin-bottom:4px}
+.addr{display:flex;align-items:center;gap:10px}
+code{flex:1;min-width:0;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:14px;font-weight:500;user-select:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{height:28px;padding:0 12px;border:none;border-radius:7px;background:var(--blue);color:#FFF;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0}
+.btn:active{filter:brightness(.9)}
+.client{display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0}
+.client .dot{background:var(--green)}
+.empty{font-size:12px;color:var(--sub);line-height:1.45}
+.alert{background:var(--redBg);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px}
+.alert p{font-size:12px;line-height:1.4;color:var(--redText)}
+.row{display:flex;align-items:center;gap:10px;min-height:32px}
+.switch{position:relative;width:40px;height:24px;flex-shrink:0;border:none;border-radius:12px;padding:0;cursor:pointer;background:var(--track);transition:background .2s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:10px;background:#FFF;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
+.switch[aria-checked=true]{background:var(--green)}
+.switch[aria-checked=true]::after{left:18px}
+.foot{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px}
+.link{height:28px;padding:0 8px;margin-right:-8px;border:none;border-radius:7px;background:transparent;font-size:13px;color:var(--redText);cursor:pointer}
 .link:hover{background:var(--hover)}
-.sep{height:1px;background:var(--line)}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<symbol id="speaker" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-<symbol id="speaker-off" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M22 9l-6 6M16 9l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-<symbol id="speaker-1" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-<symbol id="faders" viewBox="0 0 24 24"><g fill="#FFF"><rect x="6.6" y="5.8" width="1.2" height="12.4" rx=".6" opacity=".45"/><rect x="11.4" y="5.8" width="1.2" height="12.4" rx=".6" opacity=".45"/><rect x="16.2" y="5.8" width="1.2" height="12.4" rx=".6" opacity=".45"/><rect x="5.15" y="13.3" width="4.1" height="2.2" rx="1.1"/><rect x="9.95" y="7.6" width="4.1" height="2.2" rx="1.1"/><rect x="14.75" y="10.5" width="4.1" height="2.2" rx="1.1"/></g></symbol>
-<symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-<symbol id="sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-</svg>
+<div class="panel" id="panel">
+	<div class="head">
+		<div class="icon"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><g fill="#FFF"><rect x="6.6" y="5.8" width="1.2" height="12.4" rx=".6" opacity=".45"/><rect x="11.4" y="5.8" width="1.2" height="12.4" rx=".6" opacity=".45"/><rect x="16.2" y="5.8" width="1.2" height="12.4" rx=".6" opacity=".45"/><rect x="5.15" y="13.3" width="4.1" height="2.2" rx="1.1"/><rect x="9.95" y="7.6" width="4.1" height="2.2" rx="1.1"/><rect x="14.75" y="10.5" width="4.1" height="2.2" rx="1.1"/></g></svg></div>
+		<div class="grow">
+			<h1 style="font-size:15px;font-weight:600">Remote Volume</h1>
+			<p class="sub">Agent audio pour Companion</p>
+		</div>
+		<span class="status wait" id="status"><span class="dot"></span><span id="status-text">En attente</span></span>
+	</div>
 
-<!-- ===================== WINDOW ===================== -->
-<div id="win" class="win" hidden>
-<nav class="side" aria-label="Sections" data-drag>
-<div class="lights" data-drag>
-<button class="light" style="background:#FF5F57" data-ipc="close" aria-label="Fermer"><svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 1.5l5 5M6.5 1.5l-5 5" stroke="#4D0000" stroke-width="1.3"/></svg></button>
-<button class="light" style="background:#FEBC2E" data-ipc="minimize" aria-label="Réduire"><svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1 4h6" stroke="#5A3D00" stroke-width="1.3"/></svg></button>
-<button class="light" style="background:#28C840" data-ipc="maximize" aria-label="Agrandir"><svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 6.5V2.5h4M6.5 1.5v4h-4" fill="none" stroke="#003D00" stroke-width="1.3"/></svg></button>
-</div>
-<button class="nav" data-page="general" aria-current="page"><span class="navicon" style="background:#0A84FF;color:#FFF"><svg width="14" height="14" aria-hidden="true"><use href="#gear"/></svg></span>Général</button>
-<button class="nav" data-page="apps"><span class="navicon" style="background:#FF9500;color:#FFF"><svg width="14" height="14" aria-hidden="true"><use href="#sliders"/></svg></span>Applications</button>
-<div style="flex:1" data-drag></div>
-<p class="sub" style="padding:0 10px;font-size:12px" id="version"></p>
-</nav>
-<div class="drag" data-drag></div>
-<main class="main">
+	<div class="card">
+		<div class="label">ADRESSE POUR COMPANION</div>
+		<div class="addr"><code id="address">ws://…</code><button class="btn" id="copy">Copier</button></div>
+	</div>
 
-<section id="page-general" style="display:flex;flex-direction:column;gap:22px">
-<div class="head">
-<div class="icon"><svg width="44" height="44" aria-hidden="true"><use href="#faders"/></svg></div>
-<div class="grow">
-<h1>Remote Volume</h1>
-<p class="sub" style="margin-top:2px">Le son de ce PC, piloté depuis Companion.</p>
-</div>
-<span class="pill" data-status><span class="dot"></span><span data-status-text>En ligne</span></span>
-</div>
+	<div class="card">
+		<div class="label">CONNEXIONS</div>
+		<div id="clients"><p class="empty">En attente de Companion…</p></div>
+	</div>
 
-<div class="section">
-<h2 class="label">ADRESSE POUR COMPANION</h2>
-<div class="card" style="padding:14px 16px;display:flex;align-items:center;gap:12px">
-<code class="grow" style="font-size:17px;font-weight:500" data-address>ws://…</code>
-<button class="btn" id="copy">Copier</button>
-</div>
-<p class="hint" style="margin-left:4px">Dans Companion : connexion « Remote Volume », adresse IP <b data-ip></b>, port <b data-port></b>.</p>
-</div>
+	<div class="alert" id="firewall" hidden>
+		<p class="grow" id="firewall-text">Le pare-feu Windows bloque Companion installé sur un autre PC.</p>
+		<button class="btn" id="firewall-btn">Autoriser</button>
+	</div>
 
-<div class="section">
-<h2 class="label">CLIENTS CONNECTÉS</h2>
-<div class="card" id="clients"></div>
-</div>
+	<div class="row">
+		<span class="grow">Lancer au démarrage de Windows</span>
+		<button class="switch" role="switch" aria-checked="false" id="autostart" aria-label="Lancer au démarrage de Windows"></button>
+	</div>
 
-<div class="section">
-<h2 class="label">RÉGLAGES</h2>
-<div class="card">
-<div class="row">
-<div class="grow"><div class="title">Lancer au démarrage de Windows</div><div class="hint">Démarre discrètement dans la barre des tâches</div></div>
-<button class="switch" role="switch" aria-checked="false" data-set="autostart" aria-label="Lancer au démarrage de Windows"></button>
-</div>
-<div class="row">
-<div class="grow"><div class="title">Suivre les changements faits sur ce PC</div><div class="hint">Clavier, mélangeur Windows, applications lancées ou fermées</div></div>
-<button class="switch" role="switch" aria-checked="false" data-set="polling" aria-label="Suivre les changements faits sur ce PC"></button>
-</div>
-<div class="row">
-<div class="grow"><div class="title">Pare-feu Windows</div><div class="hint" id="fw-hint">Vérification…</div></div>
-<span class="pill" id="fw-pill" hidden></span>
-<button class="btn" id="fw-btn" hidden>Autoriser…</button>
-</div>
-<div class="row">
-<label class="grow title" for="port">Port</label>
-<input class="field" id="port" type="text" inputmode="numeric" maxlength="5">
-<button class="btn ghost" id="restart" hidden>Redémarrer</button>
-</div>
-</div>
-<p class="hint" style="margin-left:4px" id="port-hint" hidden>Le nouveau port sera utilisé après le redémarrage de Remote Volume. Pensez à le changer aussi dans Companion.</p>
-</div>
-</section>
-
-<section id="page-apps" style="display:none;flex-direction:column;gap:22px">
-<div>
-<h1>Applications</h1>
-<p class="sub" style="margin-top:4px">Ce que Companion voit et règle, au pas de 1 %.</p>
-</div>
-<div class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px">
-<div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px">
-<span style="font-weight:600">Volume général</span>
-<span class="sub" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-device></span>
-</div>
-<div style="display:flex;align-items:center;gap:14px" data-master></div>
-</div>
-<div class="card" id="apps"></div>
-</section>
-
-</main>
-</div>
-
-<!-- ===================== PANEL ===================== -->
-<div id="panel" class="panel" hidden>
-<div style="display:flex;align-items:center;gap:10px">
-<div class="icon"><svg width="26" height="26" aria-hidden="true"><use href="#faders"/></svg></div>
-<div class="grow">
-<h1 style="font-size:15px;font-weight:600;letter-spacing:0">Remote Volume</h1>
-<p class="sub" style="font-size:12px"><code data-address>ws://…</code></p>
-</div>
-<span class="pill" style="padding:0;background:none;font-size:12px" data-status><span class="dot" style="width:7px;height:7px"></span><span data-clients-short></span></span>
-</div>
-<div class="card" style="padding:10px 12px;display:flex;flex-direction:column;gap:2px;background:var(--side)">
-<div style="display:flex;justify-content:space-between;font-size:13px"><span style="font-weight:600">Volume général</span><span class="sub" data-master-val></span></div>
-<div style="display:flex;align-items:center;gap:10px" data-master></div>
-</div>
-<div class="plist" id="papps"></div>
-<div class="sep"></div>
-<div style="display:flex;flex-direction:column">
-<button class="link" data-ipc="openMain">Ouvrir Remote Volume…</button>
-<button class="link" data-ipc="openFolder">Ouvrir le dossier (réglages et journal)</button>
-<button class="link" data-ipc="quit" style="color:var(--redText)">Quitter</button>
-</div>
+	<div class="foot">
+		<span class="sub" id="version"></span>
+		<button class="link" id="quit">Quitter</button>
+	</div>
 </div>
 
 <script>
-// Any script error is written to Remote Volume's log, so a blank window can be diagnosed.
+// Any script error is written to Remote Volume's log, so a blank panel can be diagnosed.
 window.addEventListener('error', (e) => window.ipc && window.ipc.postMessage(JSON.stringify({ cmd: 'log', message: e.message + ' (' + e.lineno + ':' + e.colno + ')' })));
-window.addEventListener('unhandledrejection', (e) => window.ipc && window.ipc.postMessage(JSON.stringify({ cmd: 'log', message: 'Promise: ' + e.reason })));
 </script>
 <script>
 'use strict';
-const RV = window.__RV || { mode: 'main', port: 2501, version: '' };
-const isPanel = RV.mode === 'panel';
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const RV = window.__RV || { version: '' };
+const $ = (s) => document.querySelector(s);
 const host = (cmd, extra) => window.ipc && window.ipc.postMessage(JSON.stringify(Object.assign({ cmd }, extra)));
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+$('#version').textContent = 'Version ' + RV.version;
 
-$(isPanel ? '#panel' : '#win').hidden = false;
-$('#version').textContent = 'Version ' + RV.version + ' · natif';
-
-// ---------- live audio state, over the same WebSocket protocol as Companion ----------
-let ws = null, online = false;
-const state = { volume: null, muted: false, outputDevice: '', apps: [] };
-function connect() {
-	ws = new WebSocket('ws://127.0.0.1:' + RV.port + '/ui');
-	ws.onopen = () => { online = true; renderStatus(); };
-	ws.onclose = () => { online = false; renderStatus(); setTimeout(connect, 1000); };
-	ws.onmessage = (e) => {
-		let d; try { d = JSON.parse(e.data); } catch { return; }
-		if (d.response) return;
-		for (const k of ['volume', 'muted', 'outputDevice']) if (k in d) state[k] = d[k];
-		if (Array.isArray(d.apps)) state.apps = d.apps;
-		renderAudio();
-	};
-}
-const send = (msg) => ws && ws.readyState === 1 && ws.send(JSON.stringify(msg));
-
-// A slider sends at most one value per animation frame while it is dragged.
-const pending = new Map();
-function sendSoon(key, msg) {
-	if (!pending.has(key)) requestAnimationFrame(() => { send(pending.get(key)); pending.delete(key); });
-	pending.set(key, msg);
-}
-
-// ---------- rendering ----------
-const COLORS = ['#FF9500', '#FF2D55', '#5856D6', '#34C759', '#0A84FF', '#AF52DE', '#FF3B30', '#30B0C7', '#A2845E'];
-const colorOf = (n) => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
-const titleOf = (a) => (a.name === 'System Sounds' ? 'Sons système' : a.title || a.name);
-
-function slider(value, muted, label, onInput) {
-	const r = document.createElement('input');
-	r.type = 'range'; r.min = 0; r.max = 100; r.step = 1; r.setAttribute('aria-label', label);
-	r.addEventListener('pointerdown', () => (r.dragging = true));
-	r.addEventListener('pointerup', () => (r.dragging = false));
-	r.addEventListener('blur', () => (r.dragging = false));
-	r.addEventListener('input', () => { setSlider(r, Number(r.value), r.classList.contains('muted'), true); onInput(Number(r.value)); });
-	setSlider(r, value, muted);
-	return r;
-}
-function setSlider(r, value, muted, force) {
-	if (r.dragging && !force) return;
-	if (!force) r.value = value ?? 0;
-	r.style.setProperty('--p', (value ?? 0) + '%');
-	r.classList.toggle('muted', !!muted);
-}
-function muteButton(label, onClick) {
-	const b = document.createElement('button');
-	b.className = 'mute'; b.addEventListener('click', onClick);
-	b.innerHTML = '<svg width="16" height="16" aria-hidden="true"><use href="#speaker-1"/></svg>';
-	b.label = label;
-	return b;
-}
-function setMute(b, muted, name) {
-	b.classList.toggle('on', !!muted);
-	b.firstChild.firstChild.setAttribute('href', muted ? '#speaker-off' : '#speaker-1');
-	b.setAttribute('aria-label', (muted ? 'Rétablir le son de ' : 'Couper ') + name);
-	b.setAttribute('aria-pressed', muted ? 'true' : 'false');
-}
-
-// Master controls, one set per mode.
-const masterBox = $(isPanel ? '#panel [data-master]' : '#win [data-master]');
-const masterSlider = slider(0, false, 'Volume général', (v) => sendSoon('master', { action: 'setVolume', value: v }));
-const masterVal = document.createElement('span'); masterVal.className = 'val';
-const masterMute = muteButton('', () => send({ action: 'toggleMute' }));
-masterBox.append(masterSlider);
-if (!isPanel) masterBox.append(masterVal);
-masterBox.append(masterMute);
-
-// App rows, keyed by process name and updated in place, so a slider being dragged is never rebuilt.
-const rows = new Map();
-const appsBox = $(isPanel ? '#papps' : '#apps');
-function appRow(a) {
-	const el = document.createElement('div');
-	el.className = isPanel ? 'prow' : 'row';
-	const badge = document.createElement('span'); badge.className = 'badge'; badge.setAttribute('aria-hidden', 'true');
-	const text = document.createElement('div'); text.className = 'grow';
-	text.style.cssText = isPanel ? '' : 'flex:0 0 170px';
-	text.innerHTML = '<div class="title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' + (isPanel ? '' : '<div class="hint"></div>');
-	const s = slider(a.volume, a.muted, 'Volume de ' + titleOf(a), (v) => sendSoon('app:' + a.name, { action: 'setAppVolume', app: a.name, value: v }));
-	const val = document.createElement('span'); val.className = 'val'; if (isPanel) val.style.cssText = 'width:38px;font-weight:500;color:var(--sub);font-size:13px';
-	const mute = muteButton('', () => send({ action: 'toggleAppMute', app: a.name }));
-	if (isPanel) el.append(badge, text, val, mute); else el.append(badge, text, s, val, mute);
-	if (isPanel) { el.slider = null; } else el.slider = s;
-	Object.assign(el, { badge, text, val, mute });
-	return el;
-}
-function renderAudio() {
-	setSlider(masterSlider, state.volume, state.muted);
-	masterVal.textContent = (state.volume ?? '–') + ' %';
-	const mv = $('[data-master-val]'); if (mv) mv.textContent = state.muted ? 'Coupé' : (state.volume ?? '–') + ' %';
-	setMute(masterMute, state.muted, 'le volume général');
-	$$('[data-device]').forEach((e) => (e.textContent = state.outputDevice || ''));
-
-	const apps = state.apps.filter((a) => !(isPanel && a.name === 'System Sounds'));
-	const seen = new Set();
-	apps.forEach((a, i) => {
-		seen.add(a.name);
-		let el = rows.get(a.name);
-		if (!el) { el = appRow(a); rows.set(a.name, el); }
-		const title = titleOf(a);
-		el.badge.style.background = a.name === 'System Sounds' ? '#8E8E93' : colorOf(a.name);
-		el.badge.innerHTML = a.name === 'System Sounds' ? '<svg width="16" height="16" aria-hidden="true"><use href="#speaker-1"/></svg>' : esc(a.name.trim().charAt(0).toUpperCase());
-		el.text.firstChild.textContent = title;
-		if (!isPanel) el.text.lastChild.textContent = a.muted ? 'Coupé' : a.active ? 'Joue du son' : 'Silencieux';
-		el.val.textContent = a.volume + ' %';
-		if (el.slider) setSlider(el.slider, a.volume, a.muted);
-		setMute(el.mute, a.muted, title);
-		if (appsBox.children[i] !== el) appsBox.insertBefore(el, appsBox.children[i] || null);
-	});
-	for (const [name, el] of rows) if (!seen.has(name)) { el.remove(); rows.delete(name); }
-	let empty = $('.empty', appsBox);
-	if (!apps.length && !empty) { appsBox.insertAdjacentHTML('beforeend', '<div class="empty">Aucune application ne joue de son pour l’instant.<br>Elles apparaissent ici dès qu’elles ouvrent une sortie audio.</div>'); }
-	if (apps.length && empty) empty.remove();
-	reportHeight();
-}
-
-// ---------- app info from Remote Volume itself (address, clients, settings) ----------
 let info = null;
-window.__info = (i) => { info = i; renderInfo(); };
-function ago(s) { return s < 60 ? 'à l’instant' : s < 3600 ? 'depuis ' + Math.floor(s / 60) + ' min' : 'depuis ' + Math.floor(s / 3600) + ' h'; }
-function renderStatus() {
-	const n = info ? info.clients.length : 0;
-	$$('[data-status]').forEach((p) => p.classList.toggle('off', !online));
-	$$('[data-status-text]').forEach((e) => (e.textContent = online ? 'En ligne' : 'Hors ligne'));
-	$$('[data-clients-short]').forEach((e) => (e.textContent = !online ? 'Hors ligne' : n === 0 ? 'Aucun client' : n === 1 ? '1 client' : n + ' clients'));
-}
-function renderInfo() {
-	if (!info) return;
-	$$('[data-address]').forEach((e) => (e.textContent = info.address));
-	$$('[data-ip]').forEach((e) => (e.textContent = info.ip));
-	$$('[data-port]').forEach((e) => (e.textContent = info.port));
-	$$('[data-set]').forEach((b) => b.setAttribute('aria-checked', info[b.dataset.set] ? 'true' : 'false'));
-	const port = $('#port');
-	if (port && document.activeElement !== port) port.value = info.configPort;
-	const r = $('#restart'); if (r) r.hidden = !info.restartNeeded;
-	const fw = { allowed: ['Autorisé', 'Companion peut se connecter depuis votre réseau local.', false, false],
-		missing: ['Bloqué', 'Companion installé sur un autre PC ne pourra pas se connecter.', true, true],
-		busy: ['…', 'Confirmez la demande de Windows…', false, true],
-		unknown: ['', 'Vérification…', false, false] }[info.firewall] || ['', '', false, false];
-	const pill = $('#fw-pill');
-	if (pill) {
-		pill.hidden = !fw[0]; pill.textContent = fw[0]; pill.classList.toggle('off', fw[2] || info.firewall === 'busy');
-		$('#fw-hint').textContent = fw[1];
-		const b = $('#fw-btn'); b.hidden = info.firewall !== 'missing';
-	}
-	const h = $('#port-hint'); if (h) h.hidden = !info.restartNeeded;
-	const box = $('#clients');
-	if (box) {
-		box.innerHTML = info.clients.length
-			? info.clients.map((c) => '<div class="row"><span class="dot"></span><span class="grow title">' + (c.local ? 'Ce PC' : 'Companion') + ' <span class="sub">— ' + esc(c.address) + '</span></span><span class="sub" style="font-size:13px">' + ago(c.since) + (c.rtt != null ? ' · ' + (c.rtt < 1 ? '< 1' : Math.round(c.rtt)) + ' ms' : '') + '</span></div>').join('')
-			: '<div class="empty">Aucun client connecté.<br>Dans Companion, ajoutez une connexion « Remote Volume » avec l’adresse ci-dessus.</div>';
-	}
-	renderStatus();
+window.__info = (i) => { info = i; render(); };
+
+function ago(s) { return s < 60 ? 'à l’instant' : s < 3600 ? Math.floor(s / 60) + ' min' : Math.floor(s / 3600) + ' h'; }
+
+function render() {
+	const n = info.clients.length;
+	$('#status').className = 'status ' + (n ? 'ok' : 'wait');
+	$('#status-text').textContent = n === 0 ? 'En attente' : n === 1 ? 'Connecté' : n + ' connexions';
+	$('#address').textContent = info.address;
+	$('#clients').innerHTML = n
+		? info.clients.map((c) => '<div class="client"><span class="dot"></span><span class="grow">' + (c.local ? 'Ce PC' : 'Companion') + ' <span class="sub">' + esc(c.address) + '</span></span><span class="sub">' + (c.rtt != null ? (c.rtt < 1 ? '< 1' : Math.round(c.rtt)) + ' ms · ' : '') + ago(c.since) + '</span></div>').join('')
+		: '<p class="empty">En attente de Companion. Ajoutez une connexion « Remote Volume » avec l’adresse ci-dessus.</p>';
+	const fw = info.firewall;
+	$('#firewall').hidden = fw !== 'missing' && fw !== 'busy';
+	$('#firewall-text').textContent = fw === 'busy' ? 'Confirmez la demande de Windows…' : 'Le pare-feu Windows bloque Companion installé sur un autre PC.';
+	$('#firewall-btn').hidden = fw === 'busy';
+	$('#autostart').setAttribute('aria-checked', info.autostart ? 'true' : 'false');
 	reportHeight();
 }
 
-// ---------- interactions ----------
-document.addEventListener('click', (e) => {
-	const t = e.target.closest('[data-ipc],[data-set],[data-page]');
-	if (!t) return;
-	if (t.dataset.ipc) host(t.dataset.ipc);
-	if (t.dataset.set) { const v = t.getAttribute('aria-checked') !== 'true'; t.setAttribute('aria-checked', v); host('set', { key: t.dataset.set, value: v }); }
-	if (t.dataset.page) {
-		$$('.nav').forEach((n) => (n === t ? n.setAttribute('aria-current', 'page') : n.removeAttribute('aria-current')));
-		$('#page-general').style.display = t.dataset.page === 'general' ? 'flex' : 'none';
-		$('#page-apps').style.display = t.dataset.page === 'apps' ? 'flex' : 'none';
-	}
-});
-document.addEventListener('mousedown', (e) => {
-	if (e.button !== 0 || !e.target.closest('[data-drag]') || e.target.closest('button,input')) return;
-	if (e.detail === 2) host('maximize'); else host('drag');
-});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isPanel) host('close'); });
-document.addEventListener('contextmenu', (e) => e.preventDefault());
-const copy = $('#copy');
-if (copy) copy.addEventListener('click', async () => {
+$('#copy').addEventListener('click', async () => {
 	const text = info ? info.address : '';
 	try { await navigator.clipboard.writeText(text); } catch {
 		const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
 	}
-	copy.textContent = 'Copié'; setTimeout(() => (copy.textContent = 'Copier'), 1500);
+	$('#copy').textContent = 'Copié'; setTimeout(() => ($('#copy').textContent = 'Copier'), 1500);
 });
-const portField = $('#port');
-if (portField) {
-	const apply = () => { const v = Number(portField.value); if (Number.isInteger(v) && v >= 1 && v <= 65535) host('port', { value: v }); else if (info) portField.value = info.configPort; };
-	portField.addEventListener('change', apply);
-	portField.addEventListener('keydown', (e) => { if (e.key === 'Enter') portField.blur(); });
-}
-const restart = $('#restart'); if (restart) restart.addEventListener('click', () => host('restart'));
-const fwBtn = $('#fw-btn'); if (fwBtn) fwBtn.addEventListener('click', () => { host('firewall'); setTimeout(() => host('info'), 300); });
+$('#firewall-btn').addEventListener('click', () => { host('firewall'); setTimeout(() => host('info'), 300); });
+$('#autostart').addEventListener('click', (e) => {
+	const v = e.currentTarget.getAttribute('aria-checked') !== 'true';
+	e.currentTarget.setAttribute('aria-checked', v);
+	host('autostart', { value: v });
+});
+$('#quit').addEventListener('click', () => host('quit'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') host('close'); });
+document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 let lastHeight = 0;
 function reportHeight() {
-	if (!isPanel) return;
 	const h = Math.ceil($('#panel').getBoundingClientRect().height);
 	if (h && h !== lastHeight) { lastHeight = h; host('height', { value: h }); }
 }
 
-connect();
-host('log', { message: 'page ready (' + RV.mode + ', ' + innerWidth + 'x' + innerHeight + ')' });
+host('log', { message: 'panel ready (' + innerWidth + 'x' + innerHeight + ')' });
 host('info');
 setInterval(() => host('info'), 2000);
-renderAudio();
-renderStatus();
+reportHeight();
 </script>
 </body>
 </html>
