@@ -3,4 +3,5 @@
 .DS_STORE
 pkg.tgz
 yarn.lock
-.prettierrcuts-remotevolume-*.tgz
+.prettierrc
+uts-remotevolume-*.tgz

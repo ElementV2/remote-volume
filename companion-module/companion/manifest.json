@@ -5,8 +5,8 @@
 	"description": "Control the master and per-application volume of Windows PCs running Remote Volume (native), including fine 1% steps and Stream Deck + dials",
 	"version": "2.0.0",
 	"license": "MIT",
-	"repository": "git+https://github.com/Mngnt/companion-module-uts-remotevolume.git",
-	"bugs": "https://github.com/Mngnt/companion-module-uts-remotevolume/issues",
+	"repository": "git+https://github.com/ElementV2/remote-volume.git",
+	"bugs": "https://github.com/ElementV2/remote-volume/issues",
 	"maintainers": [
 		{
 			"name": "Leon Reucher",

@@ -9,7 +9,8 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Mngnt/companion-module-uts-remotevolume.git"
+		"url": "git+https://github.com/ElementV2/remote-volume.git",
+		"directory": "companion-module"
 	},
 	"license": "MIT",
 	"dependencies": {

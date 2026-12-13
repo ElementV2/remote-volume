@@ -59,8 +59,20 @@ cargo build --release   # target\release\remote-volume.exe
 cargo test
 ```
 
-Rust stable, cible `x86_64-pc-windows-msvc`.
+Rust stable, cible `x86_64-pc-windows-msvc`. L'icône se régénère avec `python tools/make_icon.py`.
+
+## Module Companion
+
+La source du module est dans [`companion-module/`](companion-module), avec son historique d'origine. Pour produire le paquet à importer dans Companion (*Modules → Import module package*) :
+
+```powershell
+cd companion-module
+corepack yarn install --ignore-engines
+corepack yarn package   # uts-remotevolume-<version>.tgz
+```
+
+Le module garde l'identifiant `uts-remotevolume` : les connexions et boutons créés avec les anciennes versions restent valides.
 
 ## Licence
 
-MIT, voir [LICENSE](LICENSE). Icône et protocole issus de [ultimategmbh/remote-volume](https://github.com/ultimategmbh/remote-volume) (MIT, Ultimate Technology Solutions GmbH).
+MIT, voir [LICENSE](LICENSE). Icône d'origine et protocole issus de [ultimategmbh/remote-volume](https://github.com/ultimategmbh/remote-volume) (MIT, Ultimate Technology Solutions GmbH). Le module Companion, dérivé de [companion-module-uts-remotevolume](https://github.com/bitfocus/companion-module-uts-remotevolume), garde sa propre [licence MIT](companion-module/LICENSE).
