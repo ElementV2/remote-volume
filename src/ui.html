@@ -30,7 +30,9 @@ h1,p{margin:0}
 .wait{color:var(--orangeText)}.wait .dot{background:var(--orange)}
 .card{background:var(--card);border-radius:10px;padding:10px 12px}
 .label{font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--sub);margin-bottom:4px}
-.addr{display:flex;align-items:center;gap:10px}
+.addr{display:flex;align-items:center;gap:10px;padding:3px 0}
+.addr .grow{display:flex;flex-direction:column;min-width:0}
+.adapter{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 code{flex:1;min-width:0;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:14px;font-weight:500;user-select:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .btn{height:28px;padding:0 12px;border:none;border-radius:7px;background:var(--blue);color:#FFF;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0}
 .btn:active{filter:brightness(.9)}
@@ -64,8 +66,8 @@ code{flex:1;min-width:0;font-family:ui-monospace,"Cascadia Mono",Consolas,monosp
 	</div>
 
 	<div class="card">
-		<div class="label">ADRESSE POUR COMPANION</div>
-		<div class="addr"><code id="address">ws://…</code><button class="btn" id="copy">Copier</button></div>
+		<div class="label" id="address-label">ADRESSE POUR COMPANION</div>
+		<div id="addresses"><div class="addr"><code>ws://…</code></div></div>
 	</div>
 
 	<div class="card">
@@ -110,7 +112,7 @@ function render() {
 	const n = info.clients.length;
 	$('#status').className = 'status ' + (n ? 'ok' : 'wait');
 	$('#status-text').textContent = n === 0 ? 'En attente' : n === 1 ? 'Connecté' : n + ' connexions';
-	$('#address').textContent = info.address;
+	renderAddresses();
 	$('#clients').innerHTML = n
 		? info.clients.map((c) => '<div class="client"><span class="dot"></span><span class="grow">' + (c.local ? 'Ce PC' : 'Companion') + ' <span class="sub">' + esc(c.address) + '</span></span><span class="sub">' + (c.rtt != null ? (c.rtt < 1 ? '< 1' : Math.round(c.rtt)) + ' ms · ' : '') + ago(c.since) + '</span></div>').join('')
 		: '<p class="empty">En attente de Companion. Ajoutez une connexion « Remote Volume » avec l’adresse ci-dessus.</p>';
@@ -122,12 +124,27 @@ function render() {
 	reportHeight();
 }
 
-$('#copy').addEventListener('click', async () => {
-	const text = info ? info.address : '';
+// One line per network adapter, each with its own Copy button. Rebuilt only when the list changes,
+// so a "Copié" label isn't wiped by the 2 s refresh.
+let shownAddresses = '';
+function renderAddresses() {
+	const key = JSON.stringify(info.addresses);
+	if (key === shownAddresses) return;
+	shownAddresses = key;
+	const many = info.addresses.length > 1;
+	$('#address-label').textContent = many ? 'ADRESSES POUR COMPANION' : 'ADRESSE POUR COMPANION';
+	$('#addresses').innerHTML = info.addresses.map((a, i) =>
+		'<div class="addr"><div class="grow">' + (many ? '<span class="adapter">' + esc(a.adapter) + '</span>' : '') +
+		'<code>' + esc(a.url) + '</code></div><button class="btn" data-copy="' + i + '">Copier</button></div>').join('');
+}
+$('#addresses').addEventListener('click', async (e) => {
+	const b = e.target.closest('[data-copy]');
+	if (!b) return;
+	const text = info.addresses[Number(b.dataset.copy)].url;
 	try { await navigator.clipboard.writeText(text); } catch {
 		const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
 	}
-	$('#copy').textContent = 'Copié'; setTimeout(() => ($('#copy').textContent = 'Copier'), 1500);
+	b.textContent = 'Copié'; setTimeout(() => (b.textContent = 'Copier'), 1500);
 });
 $('#firewall-btn').addEventListener('click', () => { host('firewall'); setTimeout(() => host('info'), 300); });
 $('#autostart').addEventListener('click', (e) => {

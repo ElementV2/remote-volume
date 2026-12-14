@@ -8,14 +8,13 @@ use crate::watch::{Change, Watcher};
 use crate::{debug, error, info, warn};
 use futures_util::{SinkExt, StreamExt};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use tokio::net::TcpListener;
 use tokio::sync::{broadcast, mpsc};
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 pub type Reply = mpsc::UnboundedSender<String>;
@@ -328,8 +327,7 @@ pub fn start_worker(requests: Receiver<WorkerRequest>, broadcast: broadcast::Sen
 		.expect("audio thread");
 }
 
-/// The clients connected right now, for the tray and the window. The window's own connection
-/// (path `/ui`) is not a client: it is neither listed nor counted.
+/// The clients connected right now, for the tray tooltip and the panel.
 #[derive(Default)]
 pub struct Clients {
 	next: AtomicU64,
@@ -394,27 +392,16 @@ pub async fn serve(
 		let clients = clients.clone();
 		tokio::spawn(async move {
 			let label = address.to_string();
-			let is_ui = Arc::new(AtomicBool::new(false));
-			let flag = is_ui.clone();
-			let callback = move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
-				flag.store(request.uri().path() == "/ui" && address.ip().is_loopback(), Ordering::Relaxed);
-				Ok(response)
-			};
-			let ws = match tokio_tungstenite::accept_hdr_async(stream, callback).await {
+			let ws = match tokio_tungstenite::accept_async(stream).await {
 				Ok(ws) => ws,
 				Err(e) => {
 					debug!("WebSocket handshake with {label} failed: {e}");
 					return;
 				}
 			};
-			if is_ui.load(Ordering::Relaxed) {
-				debug!("Window connected: {label}");
-				client(ws, label, requests, updates, None).await;
-				return;
-			}
 			let (id, count) = clients.add(address.ip().to_string());
 			info!("Client connected: {label} ({count} connected)");
-			let reason = client(ws, label.clone(), requests, updates, Some((&clients, id))).await;
+			let reason = client(ws, label.clone(), requests, updates, (&clients, id)).await;
 			let count = clients.remove(id);
 			info!("Client disconnected: {label} ({reason}; {count} connected)");
 		});
@@ -426,14 +413,14 @@ async fn client(
 	label: String,
 	requests: Sender<WorkerRequest>,
 	mut updates: broadcast::Receiver<Arc<str>>,
-	registry: Option<(&Clients, u64)>,
+	(clients, id): (&Clients, u64),
 ) -> String {
 	let (mut sink, mut stream) = ws.split();
 	let (reply, mut replies) = mpsc::unbounded_channel::<String>();
 	if requests.send(WorkerRequest::Connect(label.clone(), reply.clone())).is_err() {
 		return "server stopping".into();
 	}
-	// First ping after a second, so the window shows the latency right away.
+	// First ping after a second, so the panel shows the latency right away.
 	let mut heartbeat = tokio::time::interval_at(tokio::time::Instant::now() + FIRST_PING, HEARTBEAT);
 	let mut alive = true;
 	let mut ping_sent: Option<Instant> = None;
@@ -449,7 +436,7 @@ async fn client(
 				}
 				Some(Ok(Message::Pong(_))) => {
 					alive = true;
-					if let (Some(sent), Some((clients, id))) = (ping_sent.take(), registry) {
+					if let Some(sent) = ping_sent.take() {
 						clients.set_rtt(id, sent.elapsed());
 					}
 				}

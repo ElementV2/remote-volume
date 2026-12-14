@@ -48,15 +48,6 @@ pub struct Panel {
 	closed_at: Option<Instant>,
 }
 
-/// The PC's address on the LAN (no packet is sent).
-pub fn local_ip() -> String {
-	std::net::UdpSocket::bind("0.0.0.0:0")
-		.and_then(|s| s.connect("8.8.8.8:80").map(|_| s))
-		.and_then(|s| s.local_addr())
-		.map(|a| a.ip().to_string())
-		.unwrap_or_else(|_| "127.0.0.1".into())
-}
-
 pub fn open_path(path: &std::path::Path) {
 	unsafe {
 		ShellExecuteW(None, w!("open"), &HSTRING::from(path.as_os_str()), None, None, SW_SHOWNORMAL);

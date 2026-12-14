@@ -12,6 +12,7 @@ mod audio;
 mod config;
 mod firewall;
 mod log;
+mod net;
 mod protocol;
 mod server;
 mod ui;
@@ -40,22 +41,12 @@ fn message_box(text: &str, error: bool) {
 	}
 }
 
-/// One copy only. A second launch asks the running one to show its window, then exits.
-/// After "Redémarrer" the new copy waits a moment for the old one to finish quitting.
+/// One copy only. A second launch asks the running one to show its panel, then exits.
 fn single_instance() -> bool {
-	let restarting = std::env::args().any(|a| a == "--restart");
-	for _ in 0..if restarting { 50 } else { 1 } {
-		unsafe {
-			let mutex = CreateMutexW(None, true, w!("Local\\RemoteVolumeNative"));
-			if GetLastError() != ERROR_ALREADY_EXISTS {
-				return true;
-			}
-			if let Ok(m) = mutex {
-				let _ = windows::Win32::Foundation::CloseHandle(m);
-			}
-		}
-		if restarting {
-			std::thread::sleep(Duration::from_millis(100));
+	unsafe {
+		let _ = CreateMutexW(None, true, w!("Local\\RemoteVolumeNative"));
+		if GetLastError() != ERROR_ALREADY_EXISTS {
+			return true;
 		}
 	}
 	unsafe {
@@ -231,14 +222,14 @@ fn main() {
 
 /// What the panel shows: the address for Companion, who is connected, firewall and autostart.
 fn info_json(port: u16, clients: &Clients) -> String {
-	let ip = ui::local_ip();
+	let ips = net::local_ips();
 	let list: Vec<_> = clients
 		.list()
 		.into_iter()
 		.map(|c| {
 			serde_json::json!({
 				"address": c.address,
-				"local": c.address == "127.0.0.1" || c.address == ip,
+				"local": c.address == "127.0.0.1" || ips.iter().any(|a| a.ip == c.address),
 				"since": c.since.elapsed().as_secs(),
 				"rtt": c.rtt_ms,
 			})
@@ -254,7 +245,7 @@ fn info_json(port: u16, clients: &Clients) -> String {
 		}
 	};
 	serde_json::json!({
-		"address": format!("ws://{ip}:{port}"),
+		"addresses": ips.iter().map(|a| serde_json::json!({ "adapter": a.adapter, "url": format!("ws://{}:{port}", a.ip) })).collect::<Vec<_>>(),
 		"autostart": config::autostart_enabled(),
 		"firewall": firewall,
 		"clients": list,

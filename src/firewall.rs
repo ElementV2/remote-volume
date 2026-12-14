@@ -93,16 +93,18 @@ pub fn refresh_soon(port: u16) {
 	}
 }
 
-/// Creates the rule with netsh, as administrator: Windows shows its UAC prompt. Also removes any
-/// other rule on this executable, such as the block rules Windows adds when its own "allow
-/// access" prompt is cancelled, which would otherwise win over this one.
+/// Creates the rule with netsh, as administrator: Windows shows its UAC prompt. First removes any
+/// earlier "Remote Volume" rule (for instance one for the executable's old location, which would
+/// otherwise be read instead of the new one) and any other rule on this executable, such as the
+/// block rules Windows adds when its own "allow access" prompt is cancelled.
 /// Returns Ok(true) when the rule is in place, Ok(false) when the user said no.
 pub fn allow(port: u16) -> Result<bool, String> {
 	BUSY.store(1, Ordering::Relaxed);
 	let result = (|| {
 		let exe = exe();
 		let command = format!(
-			"/c \"netsh advfirewall firewall delete rule name=all program=\"{exe}\" & \
+			"/c \"netsh advfirewall firewall delete rule name=\"{RULE}\" & \
+			 netsh advfirewall firewall delete rule name=all program=\"{exe}\" & \
 			 netsh advfirewall firewall add rule name=\"{RULE}\" dir=in action=allow protocol=TCP localport={port} \
 			 program=\"{exe}\" profile=any remoteip=localsubnet enable=yes \
 			 description=\"Bitfocus Companion connections to Remote Volume\"\""
