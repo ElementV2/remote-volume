@@ -1,4 +1,4 @@
-import { appOptions, literalAppOption, resolveAppOption } from './apps.js'
+import { appOptions, resolveAppOption } from './apps.js'
 
 export function getFeedbackDefinitions(self) {
 	return {
@@ -16,14 +16,12 @@ export function getFeedbackDefinitions(self) {
 			name: 'App muted',
 			description: 'Check if an application is currently muted (false while the app has no audio session)',
 			options: appOptions(self.appRegistry.entries),
-			// context.parseVariablesInString makes Companion re-check this feedback when a
-			// variable used in the app name changes.
-			callback: async (feedback, context) => {
-				const app = await resolveAppOption(feedback.options, context)
+			// Also called when the feedback is added or edited: the app is remembered here, so
+			// that its variables exist before it first plays audio.
+			callback: (feedback) => {
+				const app = resolveAppOption(feedback.options)
+				self.rememberApp(app)
 				return self.appRegistry.findLive(app)?.muted === true
-			},
-			subscribe: (feedback) => {
-				self.rememberApp(literalAppOption(feedback.options))
 			},
 		},
 		app_running: {
@@ -31,12 +29,10 @@ export function getFeedbackDefinitions(self) {
 			name: 'App has an audio session',
 			description: 'Check if an application is running and has an audio session on the PC',
 			options: appOptions(self.appRegistry.entries),
-			callback: async (feedback, context) => {
-				const app = await resolveAppOption(feedback.options, context)
+			callback: (feedback) => {
+				const app = resolveAppOption(feedback.options)
+				self.rememberApp(app)
 				return Boolean(self.appRegistry.findLive(app))
-			},
-			subscribe: (feedback) => {
-				self.rememberApp(literalAppOption(feedback.options))
 			},
 		},
 	}

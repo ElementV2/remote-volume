@@ -1,9 +1,9 @@
-import { InstanceBase, InstanceStatus, runEntrypoint } from '@companion-module/base'
+import { InstanceBase, InstanceStatus } from '@companion-module/base'
 import { ConfigFields } from './config.js'
 import { getActionDefinitions } from './actions.js'
 import { variables } from './variables.js'
 import { getFeedbackDefinitions } from './feedbacks.js'
-import { getPresetDefinitions } from './presets.js'
+import { getPresets } from './presets.js'
 import WebSocket from 'ws'
 import { AppRegistry, appActionMessage, appVariableDefinitions, appVariableValues } from './apps.js'
 
@@ -14,7 +14,9 @@ const CONNECT_TIMEOUT_MS = 3000
 const RECONNECT_MIN_MS = 500
 const RECONNECT_MAX_MS = 5000
 
-class RemoteVolumeInstance extends InstanceBase {
+export const UpgradeScripts = []
+
+export default class RemoteVolumeInstance extends InstanceBase {
 	isInitialized = false
 	ws = null
 	reconnectTimer = null
@@ -206,8 +208,9 @@ class RemoteVolumeInstance extends InstanceBase {
 			this.appDefinitionsKey = key
 			this.setActionDefinitions(getActionDefinitions(this))
 			this.setFeedbackDefinitions(getFeedbackDefinitions(this))
-			this.setPresetDefinitions(getPresetDefinitions(this))
-			this.setVariableDefinitions([...variables, ...appVariableDefinitions(entries)])
+			const { structure, presets } = getPresets(this)
+			this.setPresetDefinitions(structure, presets)
+			this.setVariableDefinitions({ ...variables, ...appVariableDefinitions(entries) })
 		}
 		this.setVariableValues(appVariableValues(entries))
 		this.checkFeedbacks('app_muted', 'app_running')
@@ -244,5 +247,3 @@ class RemoteVolumeInstance extends InstanceBase {
 		return ConfigFields
 	}
 }
-
-runEntrypoint(RemoteVolumeInstance, [])

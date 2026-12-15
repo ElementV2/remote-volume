@@ -74,6 +74,8 @@ corepack yarn install --ignore-engines
 corepack yarn package   # uts-remotevolume-<version>.tgz
 ```
 
+Depuis la version 3.0.0, le module utilise l'API de modules 2.2 et demande **Companion 5.1 ou plus récent**. Ses presets sont des boutons à calques : une tuile par appli (icône dans un anneau de volume, appui = mute) et des touches `+` / `−`. L'icône est choisie d'après le nom du processus ; les applis courantes sont aussi proposées dans « Popular apps » avant d'avoir été vues. Les icônes se régénèrent avec `corepack yarn icons` (glyphes [Simple Icons](https://simpleicons.org), CC0, complétés par `tools/custom-icons.mjs`), et les tests se lancent avec `corepack yarn test`.
+
 Le module garde l'identifiant `uts-remotevolume` : les connexions et boutons créés avec les anciennes versions restent valides.
 
 ## Licence

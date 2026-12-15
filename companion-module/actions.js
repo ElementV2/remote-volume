@@ -146,11 +146,12 @@ function appAction(self, { name, description, options, message }) {
 		name,
 		description,
 		options: [...appOptions(self.appRegistry.entries), ...options],
-		callback: async (action, context) => {
-			const app = await resolveAppOption(action.options, context)
+		callback: async (action) => {
+			const app = resolveAppOption(action.options)
 			const actionName = message(action.options)
 			if (actionName) self.sendAppAction(actionName, app, action.options.volume)
 		},
+		optionsToMonitorForSubscribe: ['app', 'app_text'],
 		subscribe: (action) => {
 			self.rememberApp(literalAppOption(action.options))
 		},

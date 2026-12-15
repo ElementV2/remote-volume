@@ -151,6 +151,8 @@ export function appOptions(entries) {
 			default: firstRunning?.name ?? APP_TEXT_CHOICE,
 			choices: appChoices(entries),
 			allowCustom: true,
+			// Needed for the visibility rule of the text field below; variables go in that field.
+			disableAutoExpression: true,
 			tooltip:
 				'Pick an app, type its process name or title (case-insensitive, .exe optional), or choose "Text or variable…" to use variables',
 		},
@@ -161,20 +163,16 @@ export function appOptions(entries) {
 			default: '',
 			useVariables: true,
 			tooltip: 'Process name or title, may contain variables, e.g. $(internal:custom_app)',
-			isVisible: (options) => options.app === '__text__',
 			isVisibleExpression: `$(options:app) == '${APP_TEXT_CHOICE}'`,
 		},
 	]
 }
 
-// The app name an action or feedback refers to, with variables replaced.
-export async function resolveAppOption(options, context) {
-	let value = options?.app === APP_TEXT_CHOICE ? options?.app_text : options?.app
-	value = String(value ?? '')
-	if (value.includes('$(') && context?.parseVariablesInString) {
-		value = await context.parseVariablesInString(value)
-	}
-	return value.trim()
+// The app name an action or feedback refers to. Companion has already replaced the variables
+// of the text field.
+export function resolveAppOption(options) {
+	const value = options?.app === APP_TEXT_CHOICE ? options?.app_text : options?.app
+	return String(value ?? '').trim()
 }
 
 // The literal app name of an action or feedback, if it has one (no variables).
@@ -185,11 +183,11 @@ export function literalAppOption(options) {
 }
 
 export function appVariableDefinitions(entries) {
-	const defs = [{ name: 'Names of the apps with an audio session (comma separated)', variableId: 'app_names' }]
+	const defs = { app_names: { name: 'Names of the apps with an audio session (comma separated)' } }
 	for (const app of entries) {
-		defs.push({ name: `${app.title}: volume`, variableId: `app_${app.variableId}_volume` })
-		defs.push({ name: `${app.title}: mute state`, variableId: `app_${app.variableId}_muted` })
-		defs.push({ name: `${app.title}: has an audio session`, variableId: `app_${app.variableId}_running` })
+		defs[`app_${app.variableId}_volume`] = { name: `${app.title}: volume` }
+		defs[`app_${app.variableId}_muted`] = { name: `${app.title}: mute state` }
+		defs[`app_${app.variableId}_running`] = { name: `${app.title}: has an audio session` }
 	}
 	return defs
 }

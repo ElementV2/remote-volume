@@ -1,14 +1,5 @@
-export const variables = [
-	{
-		name: 'Mute state',
-		variableId: 'muted',
-	},
-	{
-		name: 'Volume',
-		variableId: 'volume',
-	},
-	{
-		name: 'Name of the currently active Audio Device',
-		variableId: 'output_audio_device_name',
-	},
-]
+export const variables = {
+	muted: { name: 'Mute state' },
+	volume: { name: 'Volume' },
+	output_audio_device_name: { name: 'Name of the currently active Audio Device' },
+}
