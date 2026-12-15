@@ -57,6 +57,21 @@ test('step keys change the volume of the app by their step', () => {
 	])
 })
 
+test('step keys are greyed out while the app has no audio session, like its tile', () => {
+	const { presets } = getPresets(self([firefox]))
+	for (const id of ['app_firefox_up_5', 'app_firefox_down_5']) {
+		const elements = elementsOf(presets[id])
+		const signs = elements.filter((element) => element.id.startsWith('sign_'))
+		assert.ok(signs.length > 0, id)
+		for (const sign of signs) {
+			assert.ok(sign.color.isExpression, `${id} ${sign.id}`)
+			assert.ok(sign.color.value.includes('$(rv:app_firefox_running)'), `${id} ${sign.id}`)
+		}
+		const halo = elements.find((element) => element.id === 'halo')
+		assert.ok(halo.opacity.value.includes('$(rv:app_firefox_running)'), id)
+	}
+})
+
 test('the dial preset turns for volume and presses for mute', () => {
 	const { presets } = getPresets(self([firefox]))
 	const [step] = presets.app_firefox_dial_2.steps

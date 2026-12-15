@@ -143,18 +143,28 @@ function tileElements(source) {
 }
 
 // Big rounded plus or minus in the colour of the source. The step size is in the preset name.
+// Greyed out while the app has no audio session, like its tile.
 function stepElements(source, kind) {
+	const { running } = source
 	const bar = (id, name, x, y, width, height) => ({
 		type: 'box',
 		id,
 		name,
 		...frame(x, y, width, height),
-		color: hex(source.icon.color),
+		color: expression(`${running} ? ${hex(source.icon.color)} : ${GREY}`),
+		opacity: expression(`${running} ? 100 : 30`),
 		cornerRadius: 100,
 	})
 	return [
 		background(),
-		{ type: 'image', id: 'halo', name: 'Halo', base64Image: source.icon.halo, fillMode: 'fill', opacity: 55 },
+		{
+			type: 'image',
+			id: 'halo',
+			name: 'Halo',
+			base64Image: source.icon.halo,
+			fillMode: 'fill',
+			opacity: expression(`${running} ? 55 : 15`),
+		},
 		bar('sign_horizontal', 'Sign (horizontal bar)', 29, 43, 42, 13),
 		...(kind === 'up' ? [bar('sign_vertical', 'Sign (vertical bar)', 43, 29, 13, 42)] : []),
 	]
