@@ -4,7 +4,7 @@
 	"name": "uts-remotevolume",
 	"shortname": "Remote Volume",
 	"description": "Control the master and per-application volume of Windows PCs running Remote Volume (native), including fine 1% steps and Stream Deck + dials",
-	"version": "3.0.0",
+	"version": "3.0.1",
 	"license": "MIT",
 	"repository": "git+https://github.com/ElementV2/remote-volume.git",
 	"bugs": "https://github.com/ElementV2/remote-volume/issues",

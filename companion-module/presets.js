@@ -96,7 +96,7 @@ function tileElements(source) {
 		orientation: 'ring',
 		startAngle: 225,
 		endAngle: 135,
-		ringWidth: 7,
+		ringWidth: 22,
 		multiColour: false,
 		trackStyle: 'dimmed',
 		trackAmount: 40,
@@ -122,7 +122,7 @@ function tileElements(source) {
 			type: 'image',
 			id: 'icon',
 			name: 'Icon',
-			...frame(32, 17, 36, 36),
+			...frame(34, 19, 32, 32),
 			base64Image: icon.glyph,
 			opacity: expression(`${running} ? (${muted} ? 35 : 100) : 22`),
 		},
@@ -130,7 +130,7 @@ function tileElements(source) {
 			type: 'image',
 			id: 'mute_badge',
 			name: 'Mute badge',
-			...frame(56, 38, 22, 22),
+			...frame(55, 38, 20, 20),
 			base64Image: MUTE_BADGE,
 			enabled: expression(muted),
 		},
@@ -142,20 +142,21 @@ function tileElements(source) {
 	]
 }
 
-// Round key in the colour of the source, e.g. "+5".
-function discElements(source, text) {
+// Big rounded plus or minus in the colour of the source. The step size is in the preset name.
+function stepElements(source, kind) {
+	const bar = (id, name, x, y, width, height) => ({
+		type: 'box',
+		id,
+		name,
+		...frame(x, y, width, height),
+		color: hex(source.icon.color),
+		cornerRadius: 100,
+	})
 	return [
 		background(),
-		{
-			type: 'circle',
-			id: 'disc',
-			name: 'Disc',
-			...frame(15, 15, 70, 70),
-			color: hex(source.icon.color, 0.16),
-			borderWidth: 3,
-			borderColor: hex(source.icon.color, 0.85),
-		},
-		label('text', 'Text', text, { ...frame(20, 26, 60, 48), fontsize: 62 }),
+		{ type: 'image', id: 'halo', name: 'Halo', base64Image: source.icon.halo, fillMode: 'fill', opacity: 55 },
+		bar('sign_horizontal', 'Sign (horizontal bar)', 29, 43, 42, 13),
+		...(kind === 'up' ? [bar('sign_vertical', 'Sign (vertical bar)', 43, 29, 13, 42)] : []),
 	]
 }
 
@@ -172,13 +173,13 @@ function levelElements(source, level) {
 			orientation: 'ring',
 			startAngle: 225,
 			endAngle: 135,
-			ringWidth: 8,
+			ringWidth: 22,
 			multiColour: false,
 			trackStyle: 'dimmed',
 			trackAmount: 40,
 			stops: [{ value: 0, color: hex(source.icon.color), gradient: false }],
 		},
-		label('text', 'Text', `${level}%`, { ...frame(24, 34, 52, 32), fontsize: 62 }),
+		label('text', 'Text', `${level}%`, { ...frame(27, 36, 46, 28), fontsize: 62 }),
 	]
 }
 
@@ -193,10 +194,10 @@ function sourcePresets(source, { essentials = false } = {}) {
 
 	const steps = essentials ? [CATALOGUE_STEP] : STEPS
 	for (const step of steps) {
-		presets[`${id}_up_${step}`] = layered(`${title} +${step}%`, discElements(source, `+${step}`), {
+		presets[`${id}_up_${step}`] = layered(`${title} +${step}%`, stepElements(source, 'up'), {
 			down: [action('up', step)],
 		})
-		presets[`${id}_down_${step}`] = layered(`${title} -${step}%`, discElements(source, `−${step}`), {
+		presets[`${id}_down_${step}`] = layered(`${title} -${step}%`, stepElements(source, 'down'), {
 			down: [action('down', step)],
 		})
 	}
